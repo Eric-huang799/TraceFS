@@ -61,10 +61,10 @@ function empty(title,sub='',symbol='search'){
  return `<div class="empty">${icon(symbol)}<b>${esc(title)}</b>${sub?`<span>${esc(sub)}</span>`:''}</div>`
 }
 function nav(){
- const db=state.db, libName=db.demo?'演示归档库':basename(db.repo.endsWith('\\.tracefs')?db.repo.slice(0,-9):db.repo);
+ const db=state.db, libName=!db.repo?'未打开归档库':basename(db.repo.endsWith('\\.tracefs')?db.repo.slice(0,-9):db.repo);
  $('#libraryName').textContent=libName||'本地归档库';
  $('#library').title=db.repo;
- $('#librarySub').textContent=`本地 · ${db.snaps.length} 个快照`;
+ $('#librarySub').textContent=!db.repo?'选择归档库':`本地 · ${db.snaps.length} 个快照`;
  $('#scopeTitle').textContent=state.label?`快照 ${state.label}`:kinds[state.kind][0];
  $('#navigation').innerHTML='<h3>本机</h3><button id="diskNav">'+icon('search')+'<span>全磁盘</span><small id="driveCount"></small></button><h3>归档库</h3>'+Object.entries(kinds).map(([key,[name,k]])=>{
   const count=key==='all'?db.total:key==='latest'?'':(db.counts[key]||0);
@@ -80,7 +80,7 @@ function word(){
  $('#clearQuery').hidden=!has;$('#key').hidden=has;
 }
 async function activate(db,label=null){
- state.db=db;resetFilter();state.label=label;
+ forgetResults();state.db=db;resetFilter();state.label=label;
  document.body.classList.remove('reveal');
  nav();await find();
 }
@@ -131,6 +131,12 @@ async function find(page=0){
  state.index=-1;state.info=null;state.rows=[];
  $('#detail').replaceChildren();
  $('#restoreBar').hidden=true;
+ if(!state.db.repo){
+  drawList();
+  $('#list').innerHTML=empty('还没有快照','新建快照或打开已有归档库','archive');
+  $('#detail').innerHTML=empty('未选择文件','','docs');
+  $('#list').ariaBusy='false';return
+ }
  $('#list').ariaBusy='true';
  $('#total').textContent='正在查询…';
  const busy=setTimeout(()=>{if(seq===current){$('#list').innerHTML=empty('正在查询…');$('#detail').replaceChildren()}},160);
@@ -243,6 +249,12 @@ function modal(title,body,actions='',large=false){
  sheet.className=large?'large':'';
  sheet.innerHTML=`<header><h2 class="truncate">${esc(title)}</h2><button class="square" id="dismiss" title="关闭">${icon('close')}</button></header>${body}<p class="error" role="alert"></p>${actions?`<div class="buttons"><button class="secondary" id="cancel">取消</button>${actions}</div>`:''}`;
  if(!sheet.open)sheet.showModal();
+ if(large){
+  const back=document.createElement('button');
+  back.id='viewerBack';back.className='secondary';
+  back.innerHTML=icon('left')+'返回结果';back.onclick=()=>sheet.close();
+  sheet.querySelector('header').prepend(back)
+ }
  $('#dismiss').onclick=()=>sheet.close();
  if($('#cancel'))$('#cancel').onclick=()=>sheet.close()
 }
@@ -351,14 +363,15 @@ function menu(cls,html){
  el.className=cls;el.innerHTML=html;el.hidden=false;return true
 }
 function libraryMenu(){
- if(!menu('libraryMenu',`<p>${esc(state.db?.repo||'尚未选择归档库')}</p><hr><button id="openLib">${icon('folder')}打开归档库…</button><button id="demo">${icon('archive')}演示归档库</button><hr><button id="help">${icon('help')}使用说明</button>`))return;
+ if(!menu('libraryMenu',`<p>${esc(state.db?.repo||'尚未选择归档库')}</p><hr><button id="openLib">${icon('folder')}打开归档库…</button><hr><button id="help">${icon('help')}使用说明</button>`))return;
  $('#openLib').onclick=async()=>{closeMenu();const path=await call('pickDir',{title:'打开归档库，选择包含 catalog.sqlite3 的目录'});if(path)await changeLibrary('open',{path})};
- $('#demo').onclick=()=>changeLibrary('demo');
- $('#help').onclick=()=>modal('TraceFS　1.0.0',`<p>「视觉搜图」先为所选目录建立图像向量索引，再用描述或参考图查找。全磁盘普通搜索可按名称、路径或后缀查询。「按线索找图」使用文件名和脚本线索。拖入文件可在已选归档库里反查内容。</p>
- <div class="pathList">loss ext:png　按文件名和扩展名筛选<div>path:results　按路径查找</div><div>snap:V1　指定快照</div><div>run:L07　查找运行的输出</div></div><br>
- <p>点击左下角切换归档库。选择一个版本后，在右侧查看文件和关联运行。仅保存摘要的文件可能无法恢复。</p><br>
- <p>「视觉搜图」使用本机 Qwen3-VL-Embedding-2B，空闲五分钟后自动释放。归档库的「按描述找图」沿用 MiniCPM-V 和 Qwen3 Embedding。模型可能看错图，请核对原图和运行记录。</p><br>
- <p class="dim">Ctrl F 搜索　·　Ctrl O 文件反查　·　Ctrl N 新建快照</p>`)
+ $('#help').onclick=()=>{
+  closeMenu();
+  modal('TraceFS　'+state.db.version,`<p>按文件名、路径或后缀搜索。只记得画面时，选择「视觉搜图」。</p>
+  <div class="pathList">ext:webp　仅查 WebP<div>path:results　按路径查找</div></div><br>
+  <p>先创建快照，再按文件内容反查和恢复历史版本。</p><br>
+  <p class="dim">Ctrl F 搜索　·　Ctrl N 新建快照　·　空格 预览　·　Esc 返回</p>`)
+ }
 }
 function density(mode){
  document.body.classList.remove('compact','wide');
@@ -374,6 +387,7 @@ function optionMenu(){
 }
 async function selectFile(path){
  if(!path||!state.db)return;
+ if(!state.db.repo){notify('请先打开归档库或新建快照');return}
  resetFilter();nav();state.file=true;$('#query').value=path;await find()
 }
 async function inputKey(e){
@@ -401,6 +415,7 @@ function setup(){
  $$('[data-native]').forEach(b=>b.onclick=()=>call(b.dataset.native));
  $('#navigation').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
+  forgetResults();
   if(b.id==='diskNav')return enterDisk();
   resetFilter();document.body.classList.remove('reveal');
   if(b.dataset.kind)state.kind=b.dataset.kind;
@@ -418,15 +433,18 @@ function setup(){
  $('#hideNav').onclick=()=>{document.body.classList.add('collapsed');document.body.classList.remove('reveal')};
  $('#scrim').onclick=()=>document.body.classList.remove('reveal');
  $('#recover').onclick=restore;$('#create').onclick=create;
- $('#choose').onclick=async()=>selectFile(await call('pickFile'));
+ $('#choose').onclick=async()=>{
+  if(!state.db?.repo){notify('请先打开归档库或新建快照');return}
+  await selectFile(await call('pickFile'))
+ };
  $('#refresh').onclick=async()=>{
   if(state.disk)return diskRefresh();
-  if(state.db){state.db=await call('open',{path:state.db.repo});nav();await find()}else await changeLibrary('start')
+  if(state.db?.repo){state.db=await call('open',{path:state.db.repo});nav();await find()}else await changeLibrary('start')
  };
  $('#prev').onclick=()=>find(state.page-1);$('#next').onclick=()=>find(state.page+1);
- $('#clearQuery').onclick=()=>{$('#query').value='';state.file=false;$('#query').focus();find()};
+ $('#clearQuery').onclick=()=>{forgetResults();$('#query').value='';state.file=false;$('#query').focus();find()};
  $('#query').oninput=e=>{
-  word();state.file=false;clearTimeout(delayed);
+  forgetResults();word();state.file=false;clearTimeout(delayed);
   if(!e.isComposing)delayed=setTimeout(()=>find(),190)
  };
  $('#query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)find()};
@@ -453,7 +471,8 @@ async function diagnostics(){
   throw new Error('Missing '+name+' '+($('#sheet .error')?.textContent||$('#toast').textContent))
  };
  try{
-  assert(state.db?.demo && state.rows.length===9,'sample library');
+  assert(state.db?.demo && state.rows.length===9,'sample library '+($('#list').textContent||'').slice(0,100));
+  assert(!$('#demo')&&state.db.version,'version and menu');
   assert(state.info.preview?.image&&state.info.runs.length===2,'image and attribution');
   await delay(350);await call('capture');
   await chooseRow(3);assert(state.info.preview?.text,'code preview');await delay(110);await call('capture');
@@ -499,7 +518,10 @@ async function diagnostics(){
    $$('.pickVersion').find(el=>el.querySelector('b').textContent==='W1').click();
    await ready('#same');
    assert(state.label==='W1'&&state.info.runs.length===2&&state.info.archive==='verified','exact semantic selection');
-   await changeLibrary('demo')
+   assert(!$('#resultBack').hidden,'archive return button');
+   $('#resultBack').click();await ready('.pickVersion');
+   assert($('#thought').value.includes('青色')&&$$('.pickVersion').length===3,'archive return');
+   sheet.close();await delay(60);await changeLibrary('demo')
   }
   await enterDisk();
   for(let n=0;n<80&&!(await disk('status')).ready;n++)await delay(40);
@@ -518,6 +540,15 @@ async function diagnostics(){
    assert($('#aiResults .caption')?.textContent&&$('#coverage').textContent.includes('已分析 1 张'),'WebP model '+$('#coverage').textContent)
   }
   await delay(260);await call('capture');
+  const prevImage=$('#aiResults .mini img');
+  $('#aiResults .mini').click();
+  assert(picture.open&&sheet.open,'nested preview');
+  $('#vlBack').click();await delay(80);
+  assert(!picture.open&&sheet.open&&prevImage===$('#aiResults .mini img'),'exact disk result preserved');
+  $('#aiResults .pickVersion').click();await until('#diskCopy');
+  assert(!$('#resultBack').hidden,'disk return button');
+  $('#resultBack').click();await delay(80);
+  assert(prevImage===$('#aiResults .mini img')&&$('#thought').value==='蓝色折线 ext:webp','same disk search after details');
   $('#thought').value='蓝色折线';
   $('#aiFormat').value='gif';
   await $('#aiGo').onclick();
@@ -531,17 +562,27 @@ async function diagnostics(){
   const v1=state.rows.findIndex(r=>basename(r.parent)==='V1');
   assert(v1>=0,'missing V1 sample');
   await chooseRow(v1);assert($('#preview img')&&$('#restoreBar').hidden,'disk preview');
+  zoom();$('#viewerBack').click();await delay(50);
+  assert(!sheet.open&&state.index===v1,'main preview return');
   $('#diskArchive').click();await until('#same');
   assert(!state.disk&&state.total===2,'back to archive by content');
   await changeLibrary('demo');
   const visualRoot=await call('visual',{action:'testRoot'});
   const visual=visualRoot?await checkVisual(visualRoot,assert,delay):null;
-  await call('finished',{ok:true,versions:state.total,width:innerWidth,height:innerHeight,restored:3,matched:2,disk:true,
+  await call('finished',{ok:true,version:state.db.version,returnToResults:true,versions:state.total,width:innerWidth,height:innerHeight,restored:3,matched:2,disk:true,
    webp:true,formatMenu:true,emptyFormat:true,webpModel:testOptions.get('ai')==='1',visual})
  }catch(e){await call('finished',{ok:false,reason:errorMsg(e),stack:e.stack,detail:$('#sheet .error')?.textContent||$('#toast').textContent})}
 }
 async function start(){
  setup();
+ if(checkMode){
+  await changeLibrary('start');
+  if(!state.db||state.db.repo||state.db.total||$('#demo'))throw Error('Expected a clean start');
+  await enterDisk();
+  for(let n=0;n<50&&!(await disk('status')).ready;n++)await new Promise(r=>setTimeout(r,40));
+  diskStatus(await disk('status'));
+  await new Promise(r=>setTimeout(r,250));await call('capture')
+ }
  await changeLibrary(checkMode?'demo':'start');
  if(checkMode)await diagnostics()
 }

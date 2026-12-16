@@ -87,7 +87,7 @@ class App:
         if repo:
             self.open_repo(repo)
         else:
-            self.empty("打开已有归档库，或用自带样例开始")
+            self.empty("打开归档库或新建快照")
             self.status.set("选择包含 catalog.sqlite3 的目录，也可以为测试目录新建快照。")
 
     def close(self):
@@ -105,8 +105,7 @@ class App:
             logo.create_polygon(1,y+8,17,y,33,y+8,17,y+16,fill=color,outline=DARK,width=2)
         label(top, "TraceFS", 23, WHITE, True).pack(side="left")
         label(top, "   /   版本溯源", 14, "#BCCDE2").pack(side="left")
-        for text, func in [("新建快照", self.new_snapshot), ("打开归档库", self.browse_repo),
-                           ("演示样例", self.demo)]:
+        for text, func in [("新建快照", self.new_snapshot), ("打开归档库", self.browse_repo)]:
             b = button(top, text, func, text=="新建快照")
             if text != "新建快照":
                 b.configure(bg="#223F5D", fg=WHITE)
@@ -123,7 +122,7 @@ class App:
         dnd = hasattr(self.root, "drop_target_register")
         tip = "拖入文件，或" if dnd else ""
         label(head, tip+"输入名称、搜索表达式或 SHA-256",13,MUTED).pack(side="left",padx=14)
-        for expr in ("run:L07", "ext:png", "loss"):
+        for expr in ("ext:png", "ext:webp", "ext:pdf"):
             b = button(head,expr,lambda value=expr: self.shortcut(value))
             b.configure(bg=BG, pady=2, padx=9)
             b.pack(side="right")
@@ -291,19 +290,6 @@ class App:
                 else:
                     self.status.set("此目录中没有归档库。可点击“新建快照”创建。")
 
-    def demo(self):
-        if self.busy:
-            return
-        demo = HOME/"work"/"desktop-demo"
-        def create():
-            if FROZEN:
-                return bundled.prepare(demo)
-            if not (demo/".tracefs"/"catalog.sqlite3").is_file():
-                subprocess.run([sys.executable,"-B","-S","-X","utf8","demo.py","--dir",str(demo)],
-                               cwd=HOME, capture_output=True,check=True)
-            return demo/".tracefs"
-        self.job("正在本地生成演示样本…",create,lambda repo:self.open_demo(repo))
-
     def open_demo(self, repo):
         self.repo = collect.absolute(repo)
         self.location.configure(text=shorten(str(self.repo),36))
@@ -329,7 +315,7 @@ class App:
         if self.busy:
             return
         if not self.repo:
-            self.status.set("请先打开归档库或加载演示样例。")
+            self.status.set("请先打开归档库。")
             return
         self.empty("正在查询…")
         text, repo = self.query.get(), self.repo
@@ -566,12 +552,6 @@ def main():
         app.open_repo(args.repo)
     elif (HOME/".tracefs"/"catalog.sqlite3").is_file():
         app.open_repo(HOME/".tracefs")
-    else:
-        for demo in ("ubuntu-stage2","desktop-demo","classroom"):
-            repo=HOME/"work"/demo/".tracefs"
-            if (repo/"catalog.sqlite3").is_file():
-                app.open_demo(repo)
-                break
     root.mainloop()
 
 

@@ -3,6 +3,7 @@ const vl=(action,args={})=>call('visual',{action,...args});
 $('#visualSearch').onclick=()=>openVisual();
 
 async function openVisual(initial=''){
+ forgetResults();
  modal('视觉搜图',`
  <div class="vlInputs">
   <div class="search">${icon('search')}<input id="vlText" maxlength="512" aria-label="画面描述" placeholder="描述画面，或在右侧选择参考图" autocomplete="off"></div>
@@ -22,11 +23,11 @@ async function openVisual(initial=''){
  <div id="vlGrid"></div>
  <div id="vlPages" hidden><button id="vlPrev">上一页</button><span></span><button id="vlNext">下一页</button></div>
  <div class="vlFoot"><span class="truncate" id="vlModel"></span><button id="vlRelease">释放模型</button><button id="vlForget">移除索引</button></div>
- <div id="vlZoom" hidden><div id="vlFrame"></div><div class="vlLine"><span class="truncate"></span><button id="vlReveal">显示位置</button><button id="vlCopy">复制路径</button><button id="vlBack" class="secondary">返回</button></div></div>`);
+`);
  sheet.classList.add('vl','semantic');
  const box=$('#vlGrid'),input=$('#vlText'),summary=$('#vlSummary'),roots=$('#vlRoot'),go=$('#vlGo');
  const active=()=>sheet.open&&box.isConnected&&!closed;
- let timer,closed=false,ref='',selection='',last=null,waiting='',page=null,confirmTimer,reading=false,revision=0;
+ let timer,closed=false,ref='',updatePicture=null,queued=null,last=null,waiting='',page=null,confirmTimer,reading=false,revision=0;
  input.value=initial;
  const fail=e=>{if(active())$('#sheet .error').textContent=errorMsg(e)};
  const reset=()=>{
@@ -51,8 +52,11 @@ async function openVisual(initial=''){
   $('#vlRelease').disabled=!(s.loaded||s.loading)||s.busy||pending;
   $('#vlForget').disabled=!s.root||s.busy||pending;
   inputs(pending);go.disabled=pending||!s.available||!s.root||!(stats.total||p.encoded||p.reused);
-  $('#vlModel').textContent=s.model+(s.loaded?'  ·  '+s.device+(s.load_ms?'  ·  加载 '+(s.load_ms/1000).toFixed(1)+' 秒':''):s.loading?'  ·  '+s.phase:'  ·  本机运行');
-  let msg=!s.available?'缺少视觉模型或 Python 环境，请查看本地推理说明':!s.root?'首次使用请选择本机图片目录。只处理该目录及其子目录。':
+  $('#vlModel').textContent=s.busy?'正在更新':(s.stage==='loading'||s.loading)?'正在准备搜索…':
+    s.loaded&&s.stage!=='index'?'模型已就绪':'';
+  $('#vlModel').title=s.device||'';
+  $('#vlRelease').hidden=!s.loading&&(!s.loaded||s.stage==='index');
+  let msg=!s.available?'请先配置视觉模型和 Python 环境':!s.root?'选择图片文件夹':
     s.busy?s.phase:(stats.total?`${diskCount(stats.total)} 个文件 · ${diskCount(stats.unique)} 张不同图片`:
     s.phase||'点击「建立索引」，首次处理需要一些时间');
   if(s.busy&&p.scanned)msg+=` · 已检查 ${diskCount(p.scanned)} · 新增 ${p.encoded} · 复用 ${p.reused}`;
@@ -62,21 +66,24 @@ async function openVisual(initial=''){
   $('#vlProgress').textContent=msg;
   $('#vlProgress').classList.toggle('working',s.busy||s.searching);
   if(!page&&!waiting&&!s.searching){
-   box.innerHTML=empty(s.busy?'可在索引期间检索已完成的图片':stats.total?'用文字或参考图搜索整个视觉库':'先为图片建立视觉索引',
-   stats.total?'按画面相似度排序，文件名和目录不参与评分':'原图留在本机。可暂停，更新时复用已处理的内容。','picture')
+   box.innerHTML=empty(s.busy?'正在建立索引':stats.total?'输入描述或选择参考图':'暂无已索引的图片',
+   '','picture')
   }
  }
  function draw(d){
   page=d;autoFormat(d);
-  summary.textContent=formatHint(d)+(d.count?`比较了 ${diskCount(d.count)} 张不同图片 · 检索 ${d.ms} 毫秒`:'没有符合范围的已索引图片')+
+  summary.textContent=formatHint(d)+(d.count?`${diskCount(d.count)} 张图片`:'没有符合范围的已索引图片')+
       (last.busy||!last.info.completed?' · 当前为部分结果':'');
   box.innerHTML=d.rows.map((r,i)=>`<button class="vlTile" data-v="${i}" title="${esc(r.path)}" ${r.thumb?'':'disabled'}>
     <div>${r.thumb?`<img alt="" src="${r.thumb}">`:'文件有变化，请更新'}${r.copies>1?`<em>${r.copies} 份</em>`:''}</div>
-    <span class="truncate">${esc(r.name)}</span><small title="余弦相似度">${r.score.toFixed(3)}</small></button>`).join('');
+    <span class="truncate">${esc(r.name)}</span></button>`).join('');
   box.scrollTop=0;
   for(const tile of box.querySelectorAll('[data-v]'))tile.onclick=()=>{
-   selection=d.rows[+tile.dataset.v].path;
-   request('zoom',{path:selection})
+   const item=d.rows[+tile.dataset.v];
+   if(waiting==='result')return;
+   const show=openPicture(item.path,item.thumb);
+   const load=()=>{updatePicture=show;request('zoom',{path:item.path})};
+   if(waiting)queued=load;else load()
   };
   $('#vlPages').hidden=d.count<=d.limit;
   $('#vlPages span').textContent=`${1+d.offset/d.limit} / ${Math.ceil(d.count/d.limit)}`;
@@ -90,24 +97,28 @@ async function openVisual(initial=''){
   try{
    const s=await vl('status');
    if(!active()||token!==revision)return;
-   if(s.error){fail(s.error);waiting='';summary.textContent=''}
+   if(s.error){
+    if(waiting==='full')updatePicture?.(null,s.error);
+    else if(!page||waiting){fail(s.error);summary.textContent=''}
+    waiting=''
+   }
    if(waiting&&!s.searching){
     const type=waiting;
     const result=await vl(type);
     if(!active()||token!==revision)return;
     waiting='';last=s;
     if(result&&type==='result')draw(result);
-    else if(result){
-     $('#vlFrame').innerHTML=`<img alt="大图预览" src="${result}">`;
-     $('#vlZoom span').textContent=selection;$('#vlZoom span').title=selection;
-     $('#vlZoom').hidden=false;$('#vlBack').focus()
-    }
+    else if(type==='full')updatePicture?.(result)
    }
    display(s)
   }catch(e){fail(e)}
   finally{
    reading=false;
-   if(active())timer=setTimeout(poll,waiting?70:last?.busy||last?.loading?400:2200)
+   if(active()&&!waiting&&queued){
+    const next=queued;queued=null;
+    if(picture.open){next();return}
+   }
+   if(active())timer=setTimeout(poll,waiting?70:last?.busy||last?.loading||last?.stage==='loading'?350:1800)
   }
  }
  async function request(action,args={}){
@@ -118,12 +129,16 @@ async function openVisual(initial=''){
   if(['search','page','zoom'].includes(action)){
    waiting=action==='zoom'?'full':'result';
    inputs(true);
-   if(action!=='zoom')summary.textContent=last.loaded?'正在比较全部匹配的向量…':'正在加载本机模型并检索…'
+   if(action!=='zoom')summary.textContent='正在搜索…'
   }
   try{
    const d=await vl(action,args);
    if(active()&&token===revision)display(d)
-  }catch(e){if(active()){waiting='';summary.textContent='';fail(e);if(last)display(last)}}
+  }catch(e){if(active()){
+   if(waiting==='full')updatePicture?.(null,errorMsg(e));
+   else{summary.textContent='';fail(e)}
+   waiting='';if(last)display(last)
+  }}
   finally{if(active()&&!reading)timer=setTimeout(poll,55)}
  }
  function select(path){reset();return request('select',{path})}
@@ -134,7 +149,6 @@ async function openVisual(initial=''){
  roots.onchange=()=>select(roots.value);
  $('#vlBuild').onclick=()=>{reset();request('build')};
  $('#vlStop').onclick=()=>request('pause');
- $('#vlRelease').onclick=()=>{reset();request('release')};
  $('#vlForget').onclick=()=>{
   const btn=$('#vlForget');
   if(btn.dataset.target===last.root&&btn.dataset.target){
@@ -157,6 +171,15 @@ async function openVisual(initial=''){
   input.value=$('#since').value=$('#until').value=$('#aiFormat').value='';reference('');input.focus()
  };
  for(const el of [input,$('#since'),$('#until'),$('#aiFormat')])el.oninput=reset;
+ let primed=0;
+ function warmText(){
+  if(!active()||!last?.available||!last.info.total||last.busy||waiting||!input.value.trim())return;
+  if(Date.now()-primed<4000)return;
+  primed=Date.now();
+  vl('preload').catch(fail)
+ }
+ input.addEventListener('input',warmText);
+ $('#vlRelease').onclick=()=>{primed=0;request('release')};
  go.onclick=()=>{
   if(go.disabled)return;
   try{diskDates(input)}catch(e){fail(e);return}
@@ -166,18 +189,14 @@ async function openVisual(initial=''){
  input.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter')go.click()};
  $('#vlPrev').onclick=()=>request('page',{offset:page.offset-page.limit});
  $('#vlNext').onclick=()=>request('page',{offset:page.offset+page.limit});
- $('#vlCopy').onclick=()=>copy(selection,'路径已复制');
- $('#vlReveal').onclick=()=>disk('reveal',{path:selection}).catch(fail);
- const back=()=>{$('#vlZoom').hidden=true;$('#vlFrame').replaceChildren();input.focus()};
- $('#vlBack').onclick=back;
- const cancel=e=>{if(active()&&!$('#vlZoom').hidden){e.preventDefault();back()}};
- sheet.addEventListener('cancel',cancel);
  sheet.addEventListener('close',()=>{
-  closed=true;clearTimeout(timer);clearTimeout(confirmTimer);sheet.removeEventListener('cancel',cancel);
+  closed=true;clearTimeout(timer);clearTimeout(confirmTimer);
+  vl('dismiss').catch(()=>{});
   if(last?.busy)notify('视觉索引将在后台继续，退出软件后停止')
  },{once:true});
- input.focus();await poll();
+ input.focus();await vl('foreground');await poll();
  if(active()&&last?.available&&last.info.total&&!last.loaded&&!last.loading&&!last.error)await request('warm');
+ if(initial.trim())warmText();
  return {select,reference}
 }
 
@@ -202,13 +221,48 @@ async function checkVisual(root,assert,delay){
  $('#vlText').value='蓝色的折线图 ext:webp';$('#vlGo').click();
  await waitFor(()=>$$('.vlTile img').length===1);
  assert($('.vlTile span').textContent==='curve.WEBP','visual WebP constraint');
- $('.vlTile').click();await waitFor(()=>$('#vlFrame img'));$('#vlBack').click();
+ const before=$('.vlTile');
+ before.focus();before.click();await waitFor(()=>picture.open&&$('#vlFrame img')&&!$('#vlGo').disabled);
+ $('#vlBack').click();await delay(100);
+ assert(sheet.open&&!picture.open&&before===$('.vlTile')&&$('#vlText').value.includes('ext:webp'),'visual return');
  $('#vlText').value='';popup.reference(root+'\\formats\\curve.jpg');$('#vlGo').click();
  await waitFor(()=>$$('.vlTile img').length===4);
  assert($('.vlTile span').textContent==='curve.jpg','reference image');
  $('#vlText').value='蓝色曲线 ext:webp';$('#vlGo').click();
  await waitFor(()=>$$('.vlTile img').length===1);
  assert($('.vlTile span').textContent==='curve.WEBP','reference plus description');
- const state=await vl('status');sheet.close();
- return {first,filtered:'curve.WEBP',reference:'curve.jpg',mixed:'curve.WEBP',info:state.info,device:state.device,load_ms:state.load_ms}
+ const state=await vl('status');
+ if(!state.device?.includes('NVIDIA')){
+  sheet.close();await vl('release');
+  return {first,filtered:'curve.WEBP',reference:'curve.jpg',mixed:'curve.WEBP',device:state.device,released:true}
+ }
+ async function textReady(){
+  for(let i=0;i<100;i++){
+   const s=await vl('status');
+   if(s.stage==='text')return s;
+   if(s.error||!s.loaded)break;
+   await delay(100)
+  }
+  throw Error('语言层未保留')
+ }
+ await vl('dismiss');await textReady();await vl('foreground');
+ await vl('release');
+ $('#vlText').value='';popup.reference(root+'\\formats\\curve.jpg');$('#vlGo').click();
+ await waitFor(()=>$$('.vlTile img').length===4);
+ const cached=await vl('status');
+ assert(cached.stage==='index'&&$('.vlTile span').textContent==='curve.jpg','cached search without weights');
+ popup.reference('');$('#vlText').value='蓝色的折线图';$('#vlText').dispatchEvent(new Event('input'));$('#vlGo').click();
+ await waitFor(()=>$$('.vlTile img').length===4);
+ const language=await vl('status');
+ assert(language.stage==='text'&&$('.vlTile span').textContent===first,'staged text match');
+ popup.reference(root+'\\formats\\curve.jpg');$('#vlText').value='蓝色曲线 ext:webp';$('#vlGo').click();
+ await waitFor(()=>$$('.vlTile img').length===1);
+ const vision=await vl('status');
+ assert(vision.stage==='vision'&&$('.vlTile span').textContent==='curve.WEBP','staged image match');
+ sheet.close();await delay(350);
+ const kept=await textReady();
+ assert(kept.allocation_mib<vision.allocation_mib,'vision memory released');
+ const closed=await vl('release');
+ assert(!closed.loaded&&!closed.loading,'manual release');
+ return {first,filtered:'curve.WEBP',reference:'curve.jpg',mixed:'curve.WEBP',info:state.info,device:state.device,load_ms:state.load_ms,reference_stage:cached.stage,text_ms:language.load_ms,additional_vision_ms:vision.load_ms,after_close:kept.stage,active_mib:vision.allocation_mib,kept_mib:kept.allocation_mib,released:!closed.loaded}
 }

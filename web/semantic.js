@@ -12,14 +12,15 @@ function autoFormat(d){
 }
 $('#describe').onclick=async()=>{
  if(state.disk)return diskPictures();
- if(!state.db){notify('请先打开归档库');return}
+ if(!state.db?.repo){notify('请先打开归档库或新建快照');return}
+ forgetResults();
  const options=(items,selected)=>items.map(x=>`<option value="${esc(x)}" ${x===selected?'selected':''}>${esc(x)}</option>`).join('');
  const snaps=state.db.snaps;
- const scope=state.db.demo?'当前仅搜索演示库，未包含你的文件':`当前仅搜索 ${$('#libraryName').textContent} 的已索引图片`;
+ const scope=$('#libraryName').textContent;
  modal('按描述找图',`
  <div class="aiScope"><span class="truncate" title="${esc(state.db.repo)}">${esc(scope)}</span><button id="aiOpen">打开库…</button><button id="aiFolder">添加文件夹…</button></div>
  <div class="ask">
-   <div class="search">${icon('search')}<input id="thought" aria-label="画面描述" placeholder="例如，绿色折线一路下降，中间有波动" autocomplete="off" maxlength="1000"></div>
+   <div class="search">${icon('search')}<input id="thought" aria-label="画面描述" placeholder="描述要找的图片" autocomplete="off" maxlength="1000"></div>
    <button id="aiGo" class="primary">查找</button>
  </div>
  <div class="scopes">
@@ -32,7 +33,7 @@ $('#describe').onclick=async()=>{
    <select id="when" aria-label="时间依据"><option value="modified_on">文件修改日期</option><option value="taken_on">拍摄日期</option><option value="run_on">运行日期</option><option value="snapshot_on">采集日期</option></select>
    <input type="date" aria-label="开始日期" id="since"> 至 <input type="date" aria-label="结束日期" id="until">
    <label><input type="checkbox" id="strict" checked> 严格匹配</label>
-   <small>含起止两天。严格匹配会排除时间未知的版本，旧快照需重新采集才有文件修改日期。</small>
+   <small>严格匹配会排除日期未知的文件</small>
  </div>
  <div id="aiResults"></div>
  <div class="indexBar">
@@ -41,9 +42,10 @@ $('#describe').onclick=async()=>{
    <button id="aiBuild" class="secondary">建立索引</button>
    <button id="aiStop" class="secondary" hidden>本张完成后停止</button>
  </div>
- <p class="privacy">可在描述中写 .webp 或 ext:png。格式只筛选查询结果。每批本机索引最多 32 张 PNG、JPEG、GIF 或 WebP，单张不超过 4 MiB、长边不超过 4096 像素。索引保存在当前库，关闭窗口即释放模型。</p>`);
+`);
  sheet.classList.add('semantic');
- sheet.addEventListener('close',()=>call('ai',{action:'release'}).catch(()=>{}),{once:true});
+ const onOpen=()=>sheet.addEventListener('close',()=>call('ai',{action:'release'}).catch(()=>{}),{once:true});
+ onOpen();
  const input=$('#thought'),results=$('#aiResults'),coverage=$('#coverage'),model=$('#aiModel'),build=$('#aiBuild'),stop=$('#aiStop'),clear=$('#aiClear');
  let cancel=false,resetTimer,canBuild=false,canSearch=false;
  const label=()=>val('aiSnap')||null;
@@ -126,7 +128,7 @@ $('#describe').onclick=async()=>{
   busy(async()=>{await op('clear');notify('已清空语义索引，原始文件已保留');await refresh()})
  };
  async function openVersion(v){
-  sheet.close();clearTimeout(delayed);seq++;resetFilter();state.label=v.label;nav();
+  rememberResults(onOpen);clearTimeout(delayed);seq++;resetFilter();state.label=v.label;nav();
   $('#query').value=v.sha256;word();
   Object.assign(state,{rows:[v],total:1,page:0});
   $('#detail').replaceChildren();
@@ -157,9 +159,9 @@ $('#describe').onclick=async()=>{
    const n=versions.push(v)-1;
    return `<button class="pickVersion" data-pick="${n}" title="${esc(v.label+' · '+v.environment+' · '+v.path+' · '+field+' '+stamp(v)+(v.clue?' · '+v.clue:''))}"><b class="truncate">${esc(v.label)}</b><span class="truncate">${esc(v.environment+'　'+v.path)}</span><time class="truncate">${esc(stamp(v))}</time>${icon('right')}</button>`
   };
-  results.innerHTML=`<p class="hint">${esc(formatHint(data))}${data.total} 个候选 · 显示${esc(field)}。名称及脚本仅供筛选，点选版本后按摘要核对。</p>`+
+  results.innerHTML=`<p class="hint">${esc(formatHint(data))}${data.total} 个候选 · 显示${esc(field)}</p>`+
    data.hits.map((h,i)=>`<article>
-    <div class="mini" data-image="${i}">${icon('picture')}</div>
+    <button class="mini" data-image="${i}" title="查看图片" disabled>${icon('picture')}</button>
     <div><div class="lead"><b class="truncate">${esc(h.versions[0].path.split('/').at(-1))}</b><span>${h.versions.length} 个版本</span></div>
     ${h.versions[0].clue?`<div class="clue truncate" title="${esc(h.versions[0].clue)}">${esc(h.versions[0].clue)}</div>`:''}
     <p class="caption" title="${esc(h.caption)}">${esc(h.caption)}</p>
@@ -174,11 +176,12 @@ $('#describe').onclick=async()=>{
   const nodes=$$('[data-image]');
   (async()=>{
    for(const [i,node] of nodes.entries()){
-    if(!node.isConnected||!sheet.open)return;
+    if(!results.contains(node))return;
     const {snapshot,path,sha256}=data.hits[i].versions[0];
     const url=await op('thumbnail',{snapshot,path,sha256});
     if(url){
-     const img=new Image();img.alt='候选图片';img.src=url;node.replaceChildren(img)
+     const img=new Image();img.alt='候选图片';img.src=url;node.replaceChildren(img);
+     node.disabled=false;node.onclick=()=>openPicture(path,url,false)
     }else node.title='当前归档没有可验证的预览'
    }
   })().catch(()=>{})

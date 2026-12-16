@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="disk.css">
 <link rel="stylesheet" href="visual.css">
 <script src="icons.js" defer></script><script src="studio.js" defer></script>
+<script src="viewer.js" defer></script>
 <script src="semantic.js" defer></script>
 <script src="visual.js" defer></script>
 <script src="disk.js" defer></script>
@@ -26,6 +27,7 @@
   </aside>
   <header id="title" class="draggable">
     <button id="showNav" title="展开侧栏" data-i="sidebar"></button>
+    <button id="resultBack" class="secondary" title="返回搜索结果 · Alt + ←" hidden><i data-i="left"></i>返回结果</button>
     <h1 id="scopeTitle">全部文件</h1>
     <span class="spacer"></span>
     <button class="primary" id="visualSearch" title="用文字或参考图片搜索视觉库"><i data-i="scan"></i>视觉搜图</button>
@@ -48,4 +50,18 @@
 <div id="menu" hidden></div><div id="toast" role="status" hidden></div>
 <div id="drop" hidden><div><i data-i="scan"></i><b>松开后按内容反查</b><span>一次选择一个文件</span></div></div>
 <dialog id="sheet"></dialog>
+<dialog id="picture" aria-labelledby="pictureName">
+  <header>
+    <button class="secondary" id="vlBack" title="返回结果 · Esc"><i data-i="left"></i>返回结果</button>
+    <h2 id="pictureName" class="truncate"></h2>
+    <button class="square" id="closePicture" aria-label="关闭预览" title="关闭预览"><i data-i="close"></i></button>
+  </header>
+  <div id="vlFrame"></div>
+  <div class="pictureTools">
+    <span id="picturePath" class="truncate"></span>
+    <span id="pictureStatus" role="status"></span>
+    <button id="vlReveal">显示位置</button>
+    <button id="vlCopy">复制路径</button>
+  </div>
+</dialog>
 </body></html>

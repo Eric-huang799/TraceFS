@@ -5,6 +5,7 @@ const diskCount=n=>Number(n).toLocaleString('zh-CN');
 function leaveDisk(){
  clearTimeout(diskState.timer);
  state.disk=false;
+ $('#columns').hidden=false;
  $('#describe').lastChild.textContent='按描述找图';
  document.body.classList.remove('diskMode');
  $('#query').placeholder='搜索文件名或 SHA-256';
@@ -50,8 +51,8 @@ function diskStatus(s){
  $('#total').title=`${roots}  ·  跳过 ${diskCount(s.skipped)} 项或目录，含权限受限、链接和不可读位置`;
  if($('#scanLabel'))$('#scanLabel').textContent=status;
  if($('#diskAmount'))$('#diskAmount').textContent=count;
- if($('#driveRoots'))$('#driveRoots').textContent=roots;
- if($('#diskSkipped'))$('#diskSkipped').textContent=`跳过 ${diskCount(s.skipped)} 项或目录`;
+ if($('#driveRoots')){$('#driveRoots').textContent=badge.textContent;$('#driveRoots').title=roots}
+ if($('#diskSkipped'))$('#diskSkipped').textContent=s.skipped?`跳过 ${diskCount(s.skipped)} 项`:'';
  if($('#scanDot'))$('#scanDot').className=s.lost?'warnDot':s.ready?'readyDot':'scanDot';
 }
 function diskPoll(){
@@ -79,11 +80,10 @@ function diskOverview(){
   ['docs','PDF 文档','file: ext:pdf']
  ];
  $('#list').innerHTML=`<div class="diskStart"><h2>快速搜索</h2>${shortcuts.map(([symbol,title,value])=>`<button data-search="${value}">${icon(symbol)}<span>${title}</span><code>${esc(value)}</code>${icon('right')}</button>`).join('')}
- <p>用空格组合条件，输入 <code>!</code> 排除关键词，输入 <code>|</code> 匹配任意一个。</p></div>`;
+</div>`;
  $$('[data-search]').forEach(b=>b.onclick=()=>{$('#query').value=b.dataset.search;find()});
  $('#detail').innerHTML=`<div class="subhead">索引状态</div><div class="diskPanel"><span><i id="scanDot"></i><span id="scanLabel">正在连接</span></span><strong id="diskAmount">—</strong><p>文件与文件夹</p><div id="driveRoots"></div></div>
- <div class="sectionHead">搜索范围</div><p class="dim diskHelp">本地固定磁盘中当前账户可访问的文件。跳过链接、联接点和受限目录。<br><span id="diskSkipped"></span></p>
- <div class="sectionHead">文件预览</div><p class="dim diskHelp">选中文件后可预览内容，按空格放大。全盘索引只保存名称、目录关系和元数据。</p>`;
+ <div class="sectionHead">搜索范围</div><p class="dim diskHelp">本机固定磁盘<br><span id="diskSkipped"></span></p>`;
 }
 async function diskFind(page=0){
  clearTimeout(delayed);clearTimeout(diskState.timer);word();
@@ -149,11 +149,11 @@ async function diskSelect(i){
   <div class="sectionHead">文件信息</div><div class="meta"><span>修改时间</span><div>${fmtDate(r.mtime*1000,true)}</div>
   <span>位置</span><div class="diskPath">${esc(r.parent)}</div></div>
   <div class="diskActions"><button class="secondary" id="diskReveal">${icon('folder')}显示位置</button><button class="secondary" id="diskCopy">复制路径</button>
-  ${r.folder?'':'<button id="diskArchive" title="按 SHA-256 查找当前归档库中的相同内容">在归档库反查</button>'}</div>`;
+  ${r.folder||!state.db?.repo?'':'<button id="diskArchive" title="按 SHA-256 查找当前归档库中的相同内容">在归档库反查</button>'}</div>`;
   $('#preview').onclick=$('#zoom').onclick=zoom;
   $('#diskCopy').onclick=()=>copy(r.path,'路径已复制');
   $('#diskReveal').onclick=()=>disk('reveal',{path:r.path}).catch(showError);
-  if(!r.folder)$('#diskArchive').onclick=()=>selectFile(r.path)
+  if($('#diskArchive'))$('#diskArchive').onclick=()=>selectFile(r.path)
  }catch(e){if(id===previewSeq)$('#detail').innerHTML=empty('无法预览',errorMsg(e),'warning')}
 }
 function diskZoom(){
@@ -176,13 +176,14 @@ function canDescribe(text){
  return !text.replace(/\bext\s*:/gi,'').includes(':')
 }
 function diskPictures(){
- modal('全磁盘找图',`<div class="aiScope">描述中可写 .webp 或 ext:png。指定后缀后只返回该格式。含 MATLAB 时参考同目录的 .m 脚本。</div>
- <div class="ask"><div class="search">${icon('search')}<input id="thought" aria-label="图片描述" placeholder="例如，模拟退火和鱼群算法的 MATLAB 实验结果图" maxlength="512" autocomplete="off"></div>
+ forgetResults();
+ modal('按线索找图',`
+ <div class="ask"><div class="search">${icon('search')}<input id="thought" aria-label="图片描述" placeholder="文件名、目录或脚本线索" maxlength="512" autocomplete="off"></div>
  <button class="primary" id="aiGo">查找</button></div>
  <div id="dates">${formatControl} 修改日期<input type="date" id="since" aria-label="开始日期">至<input type="date" id="until" aria-label="结束日期">含首尾两天</div>
  <div id="aiResults"></div>
- <div class="indexBar"><div><strong id="coverage" role="status"></strong><small id="aiModel">先按修改时间选取最多 4,096 张，再按线索排序。显示前 100 条，前 32 张合并相同内容。</small></div><button id="diskRank" class="secondary" hidden>本机模型细排</button><button id="diskStop" class="secondary" hidden>本张完成后停止</button></div>
- <p class="privacy">按需读取缩略图和最多 256 份小型 .m 文件，不运行脚本。可选本机模型分析前 8 张，支持 4 MiB 以内、长边不超过 4096 像素的 PNG、JPEG、GIF 和 WebP。动态 WebP 分析首帧。</p>`);
+ <div class="indexBar"><div><strong id="coverage" role="status"></strong><small id="aiModel"></small></div><button id="diskRank" class="secondary" hidden>本机模型细排</button><button id="diskStop" class="secondary" hidden>本张完成后停止</button></div>
+`);
  sheet.classList.add('semantic');
  const input=$('#thought'),go=$('#aiGo'),box=$('#aiResults'),label=$('#coverage'),rank=$('#diskRank'),stop=$('#diskStop');
  const original=$('#query').value.trim();
@@ -190,7 +191,11 @@ function diskPictures(){
  input.focus();
  let rows=[],query,closed=false,cancel=false,generation=0,page=0,summary='';
  const busy=on=>{for(const el of [input,go,$('#since'),$('#until'),$('#aiFormat'),rank])el.disabled=on};
- sheet.addEventListener('close',()=>{closed=true;cancel=true;call('ai',{action:'release'}).catch(()=>{})},{once:true});
+ const onOpen=()=>{
+  closed=false;cancel=false;
+  sheet.addEventListener('close',()=>{closed=true;cancel=true;call('ai',{action:'release'}).catch(()=>{})},{once:true})
+ };
+ onOpen();
  const show=async()=>{
   const ticket=++generation;
   const visible=rows.slice(page*6,page*6+6);
@@ -208,14 +213,26 @@ function diskPictures(){
   }
   for(const b of box.querySelectorAll('[data-open]'))b.onclick=async()=>{
    const row=visible[+b.dataset.open],file=[row,...row.copies][+b.dataset.copy||0];
-   sheet.close();
+   if(b.classList.contains('mini')){
+    const url=b.querySelector('img')?.src;
+    const update=openPicture(file.path,url);
+    if(!url){
+     try{
+      const preview=await disk('preview',{path:file.path});
+      update(preview.image,preview.image?'':'无法预览')
+     }catch(e){update(null,errorMsg(e))}
+    }
+    return
+   }
+   if(!stop.hidden)return;
+   rememberResults(onOpen);
    $('#query').value=file.path;
    await diskFind();
    const i=state.rows.findIndex(x=>x.path===file.path);
    if(i>=0)await diskSelect(i)
   };
   for(const [i,r] of visible.entries()){
-   if(closed||ticket!==generation)return;
+   if(ticket!==generation||!box.childElementCount)return;
    const thumb=box.querySelector(`.mini[data-open="${i}"]`);
    try{
     const p=await disk('preview',{path:r.path});
@@ -223,7 +240,7 @@ function diskPictures(){
    }catch{}
   }
  };
- const clear=()=>{generation++;rows=[];autoFormat();rank.hidden=true;box.replaceChildren();label.textContent='输入描述或选择格式，可同时限定修改日期'};
+ const clear=()=>{generation++;rows=[];autoFormat();rank.hidden=true;box.replaceChildren();label.textContent=''};
  clear();
  for(const el of [input,$('#since'),$('#until')])el.oninput=clear;
  $('#aiFormat').onchange=clear;
@@ -237,7 +254,8 @@ function diskPictures(){
    if(closed)return;
    rows=d.rows;page=0;autoFormat(d);
    summary=formatHint(d)+`${d.ready?'':'扫描中，请稍后重查 · '}${diskCount(d.total)} 个候选 · ${rows.length} 条结果`+(d.matlab?` · 检查 ${d.scripts} 个脚本`:'');
-   label.textContent=summary+(!rows.length?' · 没有符合筛选条件的图片':!rows[0].score?' · 无文字线索，按时间展示':'');
+   label.textContent=summary+(!rows.length?' · 没有符合筛选条件的图片':!rows[0].score?' · 按时间排序':'');
+   $('#aiModel').textContent=d.total>rows.length?'显示前 '+rows.length+' 条合并结果':'';
    rank.hidden=!rows.length;
    show()
   }catch(e){label.textContent=errorMsg(e)}

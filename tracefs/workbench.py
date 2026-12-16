@@ -12,6 +12,7 @@ import sqlite3
 import struct
 
 from . import bundled, catalog, collect, search, store, ui_model
+from .version import VERSION
 from .picture_formats import EXTENSIONS, webp_size
 
 KINDS = {
@@ -94,17 +95,24 @@ class Session:
     def start(self):
         if self.initial:
             return dict(self.open(self.initial),explicit=True)
-        last=self.home/".tracefs"
+        default=self.home/".tracefs"
+        choices=[default]
         if self.config.is_file():
-            last=Path(self.config.read_text(encoding="utf-8").strip())
-        if (last/"catalog.sqlite3").is_file():
-            try:
-                return self.open(last)
-            except (ValueError, OSError, sqlite3.Error):
-                pass
-        return self.demo()
+            saved=Path(self.config.read_text(encoding="utf-8").strip())
+            if saved.is_absolute() and bundled.default_library(self.home,saved)==saved:
+                choices.insert(0,saved)
+        for last in choices:
+            if (last/"catalog.sqlite3").is_file():
+                try:
+                    return self.open(last)
+                except (ValueError, OSError, sqlite3.Error):
+                    pass
+        self.repo=self.ticket=None
+        return dict(version=VERSION,repo="",default=str(default),snaps=[],counts={},total=0)
 
     def demo(self):
+        if self.assets is None:
+            raise ValueError("请打开归档库或新建快照")
         return self.open(bundled.prepare(self.demo_dir,self.assets))
 
     def open(self, path):
@@ -128,11 +136,13 @@ class Session:
         store.reject_links(self.config)
         self.config.write_text(str(repo),encoding="utf-8")
         self.repo,self.ticket=repo,None
-        return dict(repo=str(repo),demo=repo==self.demo_dir/".tracefs",
+        return dict(version=VERSION,repo=str(repo),demo=repo==self.demo_dir/".tracefs",
                     default=str(bundled.default_library(self.home,repo)),
                     snaps=snaps[::-1], counts=dict(counts),total=sum(s["files"] for s in snaps))
 
     def find(self, text="", kind="all", label=None, order="name", desc=False, page=0, file=False):
+        if self.repo is None:
+            return dict(rows=[],total=0,page=0)
         if kind not in (*KINDS,"all","latest") or order not in ORDER or type(page)!=int or page<0:
             raise ValueError("无效的筛选条件")
         text=text.strip()
@@ -203,11 +213,14 @@ class Session:
         if not distro and not Path(source).is_absolute():
             raise ValueError("请选择源目录绝对路径")
         if collect.absolute(repo)==self.demo_dir/".tracefs":
-            raise ValueError("请选择独立的归档库，演示库仅用于浏览")
+            raise ValueError("请选择其他归档目录")
         ui_model.snapshot(repo,source,label,distro,only)
         return self.open(repo)
 
     def ai(self,action,**args):
+        if action=="release":
+            self.release()
+            return dict(status="released")
         if self.repo is None:
             raise ValueError("请先打开归档库")
         if action=="thumbnail":
@@ -223,9 +236,6 @@ class Session:
                 except (OSError, ValueError):
                     pass
             return None
-        if action=="release":
-            self.release()
-            return dict(status="released")
         from .semantic import dispatch,NativeProvider,SemanticUnavailable
         if action=="clear":
             self.release()

@@ -1,0 +1,12 @@
+<evaluation>
+  <qa_pair><question>How many PNG files are present in the authorized live folder, excluding the JPEG and WebP copies?</question><answer>2</answer></qa_pair>
+  <qa_pair><question>Counting old and current snapshots, how many archived PNG versions of the loss chart can be traced?</question><answer>3</answer></qa_pair>
+  <qa_pair><question>After grouping those chart versions by exact digest, how many distinct outputs remain?</question><answer>2</answer></qa_pair>
+  <qa_pair><question>For the chart under V1, how many successful runs have the same output?</question><answer>2</answer></qa_pair>
+  <qa_pair><question>For V2, how many successful runs have the matching chart digest?</question><answer>1</answer></qa_pair>
+  <qa_pair><question>Which run IDs are consistent with the V1 chart? Give the sorted, comma-separated IDs.</question><answer>L07,W02</answer></qa_pair>
+  <qa_pair><question>Which script is recorded for the output shared between V1 and W1?</question><answer>plot.py</answer></qa_pair>
+  <qa_pair><question>Which input file is recorded for the shared output of the first and peer experiments?</question><answer>scores.csv</answer></qa_pair>
+  <qa_pair><question>When keeping the latest snapshot per environment and root, how many archived loss PNG records remain?</question><answer>2</answer></qa_pair>
+  <qa_pair><question>Of the same-stem curve files in the live folder, what is the relative path of the WebP copy?</question><answer>formats/curve.WEBP</answer></qa_pair>
+</evaluation>

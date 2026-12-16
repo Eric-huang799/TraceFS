@@ -1,4 +1,4 @@
-TraceFS 1.0.0 Windows x64 | Local inference components
+TraceFS Windows x64 | Local inference components
 
 The optional visual search worker uses a local Python installation with PyTorch,
 Transformers, NumPy and Pillow. They are installed separately for this worker.

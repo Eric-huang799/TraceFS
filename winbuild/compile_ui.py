@@ -10,7 +10,7 @@ import tempfile
 import urllib.request
 import zipfile
 from PIL import Image,ImageDraw
-from demo import draw
+from winbuild.version_resource import resource
 
 ROOT=Path(__file__).resolve().parents[1]
 SDK="https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3537.50/microsoft.web.webview2.1.0.3537.50.nupkg"
@@ -52,18 +52,6 @@ def host(target, sdk):
          "/win32icon:"+str(icon),"/out:"+str(target/"TraceFS.Host.exe")]
     cmd.extend("/r:"+str(target/Path(f).name) for f in parts)
     subprocess.run([*cmd,str(ROOT/"winbuild"/"Shell.cs")],check=True)
-    samples=target/"samples"
-    samples.mkdir(exist_ok=True)
-    draw(samples/"V1",1)
-    draw(samples/"V2",3)
-    formats=samples/"formats"
-    formats.mkdir(exist_ok=True)
-    chart=Image.new("RGB",(440,260),"white")
-    pen=ImageDraw.Draw(chart)
-    pen.line([(28,18),(28,230),(416,230)],fill="#768197",width=3)
-    pen.line([(30,44),(130,98),(226,82),(296,146),(406,205)],fill="#1764d1",width=7)
-    chart.save(formats/"curve.WEBP",format="WEBP",lossless=True)
-    chart.save(formats/"curve.jpg",format="JPEG")
     for p in sorted((ROOT/"web").iterdir()):
         if p.suffix in (".html",".css",".js",".svg"):
             (target/"web").mkdir(exist_ok=True)
@@ -75,7 +63,7 @@ def package(target, folder):
         stage=Path(temp)
         cmd=[sys.executable,"-B","-m","PyInstaller","--onefile","--noconfirm","--noupx",
              "--windowed","--name","TraceFS","--icon",str(folder/"TraceFS.ico"),
-             "--version-file",str(ROOT/"winbuild"/"v2.txt"),"--paths",str(ROOT),
+             "--version-file",str(resource(stage)),"--paths",str(ROOT),
              "--specpath",str(stage),"--workpath",str(stage/"work"),"--distpath",str(target)]
         def data(file,dest):
             cmd.extend(["--add-data",str(file)+os.pathsep+dest])
@@ -96,10 +84,10 @@ def package(target, folder):
         for name in ("TraceFS.Host.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll",
                      "WebView2Loader.dll","LICENSE.txt"):
             data(folder/name,".")
-        data(folder/"samples","samples")
         data(ROOT/"web","web")
         data(ROOT/"runtime"/"tracefs-disk.exe","runtime")
-        for filename in ("visual_worker.py","visual_qwen.py","visual_model.json"):
+        for filename in ("visual_worker.py","visual_qwen.py","visual_model.json","visual_demand.py",
+                         "vl_stage_text.py","vl_stage_vision.py"):
             data(ROOT/"tracefs"/filename,"tracefs")
         for name in ("__init__","catalog","collect","experiment","record","restore","store","worker"):
             data(ROOT/"tracefs"/(name+".py"),"tracefs")

@@ -12,12 +12,16 @@ from tracefs.workbench import Session
 
 def run(root, home, repo, check, data=None, ai=False, visual=False):
     home.mkdir(parents=True,exist_ok=True)
-    session=Session(data or home,repo,root/"samples")
+    assets=None
+    if check:
+        from winbuild.check_assets import generate
+        assets=generate(data)
+    session=Session(data or home,repo,assets)
     cmd=[str(root/"TraceFS.Host.exe"),str(home)]
     if check:
         session.visual_test=visual
         from tracefs.disk import DiskIndex
-        session.disks=DiskIndex(session.home,[root/"samples"])
+        session.disks=DiskIndex(session.home,[assets])
         cmd.append("--self-test")
         if ai:
             cmd.append("--ai")
@@ -77,11 +81,13 @@ def verify_semantic(workspace):
 
 def main():
     parser=argparse.ArgumentParser()
+    from tracefs.version import VERSION
+    parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--repo")
     parser.add_argument("--self-test",action="store_true")
     parser.add_argument("--ai",action="store_true",help="仅在独立自检中用样例图验证本机模型")
     parser.add_argument("--wsl")
-    parser.add_argument("--visual",action="store_true",help="自检时使用 Qwen3-VL 直接检索内置图片")
+    parser.add_argument("--visual",action="store_true",help="使用临时图片进行视觉检索自检")
     args=parser.parse_args()
     root=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]/"work"/"studio"/"host"))
     home=bundled.profile()
@@ -103,7 +109,7 @@ def main():
                 report.write_text(json.dumps(details,indent=2),encoding="utf-8")
             if args.wsl:
                 try:
-                    details["wsl"]=verify_linux(root,data,args.wsl)
+                    details["wsl"]=verify_linux(data,data,args.wsl)
                 except Exception as exc:
                     details.update(ok=False,error=str(exc))
                 report.write_text(json.dumps(details,indent=2),encoding="utf-8")

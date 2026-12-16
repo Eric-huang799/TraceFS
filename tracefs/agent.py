@@ -1,0 +1,154 @@
+"""Read-only queries in scopes fixed by the process owner, never by tool calls."""
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import threading
+import time
+
+from . import bundled, record, search, store
+from .disk import DiskIndex
+from .visual import VisualSession, local
+
+CHARACTER_LIMIT = 24000
+
+
+def directory(value: str | Path) -> Path:
+    path = local(value)
+    if not path.is_dir():
+        raise ValueError("请在启动参数中指定已有的本机目录")
+    return path.resolve(strict=True)
+
+
+def relative_path(root: Path, value: str) -> str:
+    p = Path(value)
+    if p.anchor or ".." in p.parts or ":" in value or p.is_reserved():
+        raise ValueError("请使用授权图库内的相对路径")
+    path = local(root / p)
+    if not path.is_file() or not path.resolve(strict=True).is_relative_to(root):
+        raise ValueError("授权图库中找不到该参考图")
+    return str(path)
+
+
+def page(items: list, total: int, offset: int) -> dict:
+    while items and len(json.dumps(items, ensure_ascii=False)) > CHARACTER_LIMIT:
+        items.pop()
+    if not items and offset < total:
+        raise ValueError("单条记录过长或索引已变更，请缩小查询范围")
+    end = offset + len(items)
+    return {"total": total, "offset": offset, "items": items,
+            "next_offset": end if end < total else None}
+
+
+class AgentScope:
+    def __init__(self, *, folder=None, gallery=None, repo=None, home=None):
+        if not (folder or gallery or repo):
+            raise ValueError("至少需要指定 --folder、--gallery 或 --repo 中的一项")
+        self.folder = directory(folder) if folder else None
+        self.gallery = directory(gallery) if gallery else None
+        self.repo = directory(repo) if repo else None
+        self.home = home or bundled.profile()
+        if self.repo and not (self.repo / "catalog.sqlite3").is_file():
+            raise ValueError("--repo 需要指向包含 catalog.sqlite3 的归档库")
+        self.temp = self.disk = self.visual = None
+        self.lock = threading.Lock()
+
+    def close(self):
+        with self.lock:
+            if self.visual:
+                self.visual.close()
+            if self.disk:
+                self.disk.close()
+            if self.temp:
+                self.temp.cleanup()
+            self.visual = self.disk = self.temp = None
+
+    def files(self, query: str, offset: int, limit: int) -> dict:
+        if not self.folder:
+            raise ValueError("未授权文件搜索")
+        directory(self.folder)
+        if not self.disk:
+            self.temp = tempfile.TemporaryDirectory(prefix="tracefs-agent-")
+            self.disk = DiskIndex(Path(self.temp.name), [self.folder])
+        until = time.monotonic() + 8
+        while not self.disk.status()["ready"] and time.monotonic() < until:
+            time.sleep(.08)
+        data = self.disk.query(query, offset=offset, limit=limit)
+        rows = []
+        for row in data["rows"]:
+            path = Path(row["path"]).relative_to(self.folder)
+            if ".." in path.parts:
+                raise ValueError("索引路径异常，请重新启动")
+            rows.append(dict(path=path.as_posix(), size=row["size"],
+                             mtime=row["mtime"], folder=row["folder"]))
+        return dict(page(rows, data["total"], offset), complete=bool(data["ready"]))
+
+    def images(self, query: str, reference: str, offset: int) -> dict:
+        if not self.gallery:
+            raise ValueError("未授权图库")
+        directory(self.gallery)
+        ref = relative_path(self.gallery, reference) if reference else ""
+        if not self.visual:
+            self.visual = VisualSession(self.home, gallery=self.gallery)
+        session = self.visual
+        if not session.db_path().is_file():
+            raise ValueError("请先在桌面版中为授权图库建立视觉索引")
+        session.dispatch("search", text=query, reference=ref, offset=offset)
+        until = time.monotonic() + 180
+        while (state := session.status())["searching"]:
+            if time.monotonic() >= until:
+                session.close()
+                raise ValueError("视觉搜索超时，请检查本机模型配置")
+            time.sleep(.05)
+        result = session.dispatch("result")
+        if state["error"] or result is None:
+            raise ValueError("视觉搜索失败，请检查本机索引、模型和参考图")
+        return dict(page(result["rows"], result["count"], offset),
+                    complete=bool(state["info"].get("completed")))
+
+    @contextmanager
+    def catalog(self):
+        if not self.repo:
+            raise ValueError("未授权归档库")
+        file = self.repo / "catalog.sqlite3"
+        for suffix in ("", "-shm", "-wal", "-journal"):
+            store.reject_links(Path(str(file) + suffix))
+        db = sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=3)
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            yield db
+        finally:
+            db.close()
+
+    def archive(self, query: str, latest: bool, offset: int, limit: int) -> dict:
+        with self.catalog() as db:
+            total = search.search(db, query, latest=latest, count=True)["count"]
+            rows = search.search(db, query, latest=latest, limit=limit, offset=offset)["candidates"]
+        for row in rows:
+            row.pop("root", None)
+        return page(rows, total, offset)
+
+    def origins(self, sha256: str, offset: int, limit: int) -> dict:
+        if not store.SHA.fullmatch(sha256):
+            raise ValueError("请提供完整 SHA-256")
+        digest = sha256.lower()
+        with self.catalog() as db:
+            runs = record.sources(db, digest)
+            rows = [dict(r) for r in db.execute(
+                "SELECT s.label, s.environment, v.path FROM versions v "
+                "JOIN snapshots s ON v.snapshot=s.id WHERE v.sha256=? ORDER BY s.id,v.path",
+                (digest,))]
+        entries = [dict(kind="version", **r) for r in rows]
+        for r in runs:
+            r.pop("root", None)
+            entries.append(dict(kind="run", **r))
+        return dict(page(entries[offset:offset+limit], len(entries), offset),
+                    sha256=digest, versions=len(rows), successful_runs=len(runs))
+
+    def invoke(self, operation, **kwargs):
+        with self.lock:
+            return operation(**kwargs)

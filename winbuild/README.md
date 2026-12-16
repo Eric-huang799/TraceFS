@@ -1,10 +1,10 @@
-# TraceFS 1.0.0 · Windows x64
+# TraceFS 1.1.0 · Windows x64
 
 ## 直接使用
 
 双击 TraceFS.exe。Windows 端需要 Microsoft Edge WebView2 运行时及 .NET Framework 4.8。此版本已在本机 Windows 11 x64 验证。程序未签名，不要求管理员权限。若系统缺少 WebView2，可从 [Microsoft 官方下载页](https://developer.microsoft.com/microsoft-edge/webview2/) 安装 Evergreen Runtime。无需本地 HTTP 服务、Node.js 或额外的 Windows Python 运行时。
 
-前述免安装说明适用于普通检索及归档核心。可选「视觉搜图」另需安装本机 Python 环境和权重，参见 [本地推理说明](../docs/local-ai.md)。使用 `--self-test --visual` 复验四张内置样图的建库、文字、后缀、参考图、组合检索和放大预览。可加 `--ai` 验证原有本地推理。
+前述免安装说明适用于普通检索及归档核心。可选「视觉搜图」另需安装本机 Python 环境和权重，参见 [本地推理说明](../docs/local-ai.md)。使用 `--self-test --visual` 复验四张临时生成图片的建库、文字、后缀、参考图、组合检索和放大预览。可加 `--ai` 验证原有本地推理。
 
 ## 结构
 
@@ -32,6 +32,18 @@ python -B -m winbuild.compile_ui
 
 Pillow 11.3.0 亦用于 WebP 首帧解码和 PNG 编码，构建环境应支持 WebP。打包自检包含同名的 WebP 和 JPG，核对自动识别、下拉筛选、缩略图和空结果。加上 `--ai` 时还会验证 WebP 实际模型推理。
 
+### 可选的 Agent 程序
+
+使用独立的 Python 3.12 环境构建。需要同一份 `runtime\tracefs-disk.exe`。
+
+```powershell
+python -m venv work\agent-env
+& .\work\agent-env\Scripts\python.exe -m pip install PyInstaller==6.18.0 -r requirements-agent.txt
+& .\work\agent-env\Scripts\python.exe -B -m winbuild.agent
+```
+
+输出为 `work\studio\TraceFS-Agent.exe`。桌面程序、Agent、Windows 文件属性和 MCP 握手使用 `tracefs/version.py` 中的版本。使用方式见 [Agent 接入](../docs/agent.md)。
+
 ## 复查
 
 源码构建可用 `python -B -m winbuild.prepare_native --wheel 文件路径` 离线解出固定版本的扩展，程序核验 wheel 和二进制的 SHA-256。打包程序不会重分发模型。需要找图时将 `models` 与生成的 EXE 放在一起，或指定 `TRACEFS_MODELS` 为模型目录的绝对路径。用 `--self-test --ai` 增加真实图片推理、查询、版本选择与重复索引检查，可叠加 `--wsl Ubuntu-24.04`。
@@ -43,7 +55,7 @@ $p.ExitCode
 Get-Content -LiteralPath "$env:LOCALAPPDATA\TraceFS\ui-check\result.json" -Encoding UTF8
 ```
 
-请按实际位置修改 EXE 路径。返回 0 表示通过。自检使用临时库，核对图像、代码和表格预览、运行证据、恢复清单失效、恢复、反查及新建快照。结果与界面截图保留在 `%LOCALAPPDATA%\TraceFS\ui-check`。可使用 `--self-test --wsl Ubuntu-24.04` 联调 Linux 端，只采集包内的三个确定性样例文件。
+请按实际位置修改 EXE 路径。返回 0 表示通过。自检使用临时库，核对图像、代码和表格预览、运行证据、恢复清单失效、恢复、反查及新建快照。结果与界面截图保留在 `%LOCALAPPDATA%\TraceFS\ui-check`。可使用 `--self-test --wsl Ubuntu-24.04` 联调 Linux 端，只采集自检时生成的三个临时文件。
 
 ## 设计参考
 

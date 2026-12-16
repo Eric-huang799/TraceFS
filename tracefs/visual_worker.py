@@ -18,6 +18,8 @@ MAX_BYTES = 32*1024**2
 SKIP_ATTRS = 0x400|0x1000|0x40000|0x400000
 PAGE = 12
 GPU_BATCH = 12
+VISION_IDLE_SECONDS = 15
+LANGUAGE_IDLE_SECONDS = 60
 IMAGE_ERRORS = (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError, RuntimeError)
 
 
@@ -79,15 +81,20 @@ def tick(t):
 
 
 class Gallery:
-    def __init__(self, path, root, encoder):
+    def __init__(self, path, root, encoder, *, read_only=False):
         self.root=Path(root)
         check_path(self.root)
         if not self.root.is_dir():
             raise ValueError("图片目录不可用")
         self.encoder=encoder
         self.path=Path(path)
-        self.db=sqlite3.connect(self.path,timeout=8)
-        self.db.executescript("""
+        self.read_only=read_only
+        if read_only:
+            self.db=sqlite3.connect(self.path.as_uri()+"?mode=ro",timeout=8,uri=True)
+            self.db.execute("PRAGMA trusted_schema=OFF")
+        else:
+            self.db=sqlite3.connect(self.path,timeout=8)
+            self.db.executescript("""
             PRAGMA journal_mode=WAL;
             PRAGMA foreign_keys=ON;
             CREATE TABLE IF NOT EXISTS meta(root TEXT PRIMARY KEY,completed INTEGER);
@@ -98,10 +105,12 @@ class Gallery:
             CREATE INDEX IF NOT EXISTS by_type ON files(ext,mtime);
         """)
         old=self.db.execute("SELECT root FROM meta").fetchone()
-        if old and Path(old[0])!=self.root:
+        if (not old and read_only) or (old and Path(old[0])!=self.root):
+            self.db.close()
             raise ValueError("视觉库与目录不匹配")
-        self.db.execute("INSERT OR IGNORE INTO meta VALUES(?,0)",(str(self.root),))
-        self.db.commit()
+        if not read_only:
+            self.db.execute("INSERT OR IGNORE INTO meta VALUES(?,0)",(str(self.root),))
+            self.db.commit()
         self.blocks=[]
         self.ranked=[]
         self.last_key=self.last_vector=None
@@ -113,6 +122,15 @@ class Gallery:
     def close(self):
         self.pool.shutdown(wait=True,cancel_futures=True)
         self.db.close()
+
+    def clear_view(self):
+        self.blocks.clear()
+        self.last_id=0
+        self.selection=self.ids=None
+        self.ranked=[]
+        self.candidates=[]
+        self.last_key=self.last_vector=None
+        self.last_search={}
 
     def info(self):
         total=self.db.execute("SELECT count(*) FROM files").fetchone()[0]
@@ -164,7 +182,7 @@ class Gallery:
         pending.clear()
         if not valid:
             return
-        vectors=self.encoder.encode(frames=frames)
+        vectors=getattr(self.encoder,"encode_batch",self.encoder.encode)(frames=frames)
         if vectors.shape!=(len(valid),self.encoder.width) or not np.isfinite(vectors).all():
             raise ValueError("视觉模型返回无效向量")
         for (digest,rows),vector in zip(valid,vectors,strict=True):
@@ -245,7 +263,7 @@ class Gallery:
             values[ids]=matrix@query
         return values
 
-    def search(self, text="",reference="",extensions=(),lo=None,hi=None):
+    def search(self, text="",reference="",extensions=(),lo=None,hi=None,*,resume=None,offset=0):
         start=time.perf_counter()
         clauses=[]
         args=[]
@@ -271,9 +289,17 @@ class Gallery:
         query_ms=rank_ms=0
         if candidates:
             t=time.perf_counter()
+            if self.read_only and reference and not Path(reference).is_relative_to(self.root):
+                raise ValueError("参考图必须位于授权图库内")
             data=read_image(Path(reference)) if reference else None
             key=(text,hashlib.sha256(data).digest() if data else None)
-            if key!=self.last_key:
+            if resume:
+                vector=np.frombuffer(base64.b64decode(resume,validate=True),dtype="<f4")
+                if len(vector)!=self.encoder.width or not np.isfinite(vector).all():
+                    raise ValueError("请重新搜索")
+                self.last_key=None
+                self.last_vector=vector
+            elif key!=self.last_key:
                 vector=None
                 if data and not text:
                     cached=self.db.execute("SELECT vec FROM vectors WHERE sha=?",(key[1],)).fetchone()
@@ -293,11 +319,31 @@ class Gallery:
             rank_ms=tick(t)
         self.last_search=dict(count=len(candidates),ms=tick(start),query_ms=query_ms,rank_ms=rank_ms,
                              filter_ms=filter_ms,formats=extensions)
-        return self.page(0)
+        return self.page(offset)
+
+    def resume_query(self, query):
+        # Only retain the small query vector while a result set is visible.
+        if not self.ranked or self.read_only:
+            return None
+        buf=self.last_vector.astype("<f4").tobytes()
+        return dict(resume=base64.b64encode(buf).decode("ascii"),
+                    extensions=query.get("extensions",()),lo=query.get("lo"),hi=query.get("hi"))
 
     def page(self,offset):
         if offset<0:
             raise ValueError("无效页码")
+        if self.read_only:
+            rows=[]
+            for score,(vid,path,count,size,mtime) in self.ranked[offset:offset+PAGE]:
+                p=Path(path)
+                if not p.is_relative_to(self.root) or ".." in p.parts:
+                    raise ValueError("索引路径超出目录")
+                digest=self.db.execute("SELECT hex(sha) FROM vectors WHERE id=?",(vid,)).fetchone()
+                if not digest:
+                    continue
+                rows.append(dict(path=p.relative_to(self.root).as_posix(),score=round(score,5),
+                                 sha256=digest[0].lower(),copies=count,mtime=mtime//10**9))
+            return dict(self.last_search,rows=rows,offset=offset,limit=PAGE)
         def tile(item):
             score,(_,path,count,size,mtime)=item
             p=Path(path)
@@ -365,15 +411,30 @@ class Commands:
 
 def serve():
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-    from visual_qwen import Qwen
+    from visual_demand import OnDemand
     sys.path.pop(0)
     commands=Commands()
     job=gallery=encoder=None
     last=0
+    background=False
+    touched=time.monotonic()
     while True:
-        cmd=commands.get(0 if job else 300)
+        now=time.monotonic()
+        deadline=touched+LANGUAGE_IDLE_SECONDS
+        vision=encoder is not None and encoder.stage in ("vision","standard")
+        if vision:
+            deadline=min(deadline,encoder.last_visual+VISION_IDLE_SECONDS)
+        if background and (vision or encoder is None or encoder.stage=="index"):
+            deadline=now
+        cmd=commands.get(0 if job else max(0,deadline-now))
         if cmd is None:
             if job is None:
+                if vision and time.monotonic()<touched+LANGUAGE_IDLE_SECONDS:
+                    try:
+                        if encoder.trim():
+                            continue
+                    except (RuntimeError,ValueError,AttributeError,OSError):
+                        pass
                 emit(idle=True)
                 break
             try:
@@ -389,11 +450,17 @@ def serve():
                 job.close()
                 job=None
                 emit(busy=False,error="索引中断，已保留完成的批次。"+str(e)[:250],info=gallery.info())
+            touched=time.monotonic()
             continue
         action=cmd["action"]
         try:
             if action=="close":
                 break
+            if action in ("foreground","background"):
+                background=action=="background"
+                if background and gallery:
+                    gallery.clear_view()
+                continue
             if action=="pause":
                 if job is not None:
                     job.close()
@@ -404,11 +471,14 @@ def serve():
                 if job:
                     raise ValueError("请先暂停当前索引")
                 if not encoder:
-                    encoder=Qwen(cmd["model"],progress=lambda msg:emit(phase=msg))
+                    encoder=OnDemand(cmd["model"],emit)
                 if gallery:
                     gallery.close()
-                gallery=Gallery(cmd["db"],cmd["root"],encoder)
-                emit(device=encoder.label,loaded=True,load_ms=encoder.load_ms,info=gallery.info(),phase="就绪")
+                gallery=Gallery(cmd["db"],cmd["root"],encoder,read_only=cmd.get("read_only",False))
+                emit(device="",loaded=True,stage="index",load_ms=0,info=gallery.info(),phase="索引就绪")
+            elif action=="preload":
+                if not job:
+                    encoder.preload()
             elif action=="build":
                 if job is None:
                     job=gallery.build(GPU_BATCH if encoder.device=="cuda" else 1)
@@ -417,15 +487,23 @@ def serve():
                 t=time.perf_counter()
                 data=gallery.search(**cmd["query"])
                 data["with_preview_ms"]=tick(t)
-                emit(result=data,searching=False)
+                data["stage"]=encoder.stage
+                emit(result=data,searching=False,resume=gallery.resume_query(cmd["query"]))
             elif action=="page":
-                emit(result=gallery.page(cmd["offset"]),searching=False)
+                if not gallery.ranked and cmd.get("resume"):
+                    result=gallery.search(**cmd["resume"],offset=cmd["offset"])
+                else:
+                    result=gallery.page(cmd["offset"])
+                emit(result=result,searching=False)
             elif action=="zoom":
                 emit(full=gallery.zoom(cmd["path"]),searching=False)
         except Exception as exc:
             emit(error=str(exc)[:350],searching=False)
             if action=="open":
                 break
+        finally:
+            if action not in ("background","close"):
+                touched=time.monotonic()
     if job:
         job.close()
     if gallery:

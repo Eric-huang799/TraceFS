@@ -28,12 +28,19 @@ dialog.vl{width:min(910px,95vw);position:fixed;min-height:432px}
 .vlTile span{font-weight:550}
 #vlPages{justify-content:center;font-size:12px;margin-top:6px}
 .vlFoot{border-top:1px solid var(--line);padding-top:9px;margin-top:12px}
-.vlFoot span,#vlZoom span{margin-right:auto}
+.vlFoot span{margin-right:auto}
 .vlFoot #vlForget{color:#727986}
 #vlForget:hover{color:#ba4239}
-#vlZoom{background:white;position:absolute;inset:0;padding:20px;display:flex;flex-direction:column;gap:12px;z-index:3}
-#vlFrame{min-height:0;flex:1;position:relative}
-#vlFrame img{position:absolute;width:100%;height:100%;object-fit:contain}
-#vlZoom span{font-size:12px;color:#5b6a81;user-select:text}
+#picture{width:min(1140px,95vw);padding:18px 22px;max-height:95vh;overflow:hidden}
+#picture header,dialog.large header{gap:14px;margin-bottom:14px}
+#picture h2,dialog.large h2{flex:1;text-align:center;font-size:15px}
+#vlBack,#viewerBack,#resultBack{color:var(--blue);padding:0 10px}
+#vlFrame{display:grid;place-items:center;height:min(69vh,820px);background:#f4f6f9;border-radius:14px;overflow:hidden}
+#vlFrame img{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain}
+.pictureTools{display:flex;align-items:center;gap:12px;margin-top:12px;color:#536580;font-size:12px}
+#picturePath{margin-right:auto;user-select:text}
+.pictureTools button{color:var(--blue);padding:5px}
+#pictureStatus{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-height:610px){#vlFrame{height:calc(93vh - 145px)}}
 @media(max-width:1040px){#title{gap:7px}#title>button:not(#showNav){padding:0 9px}#vlGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-height:680px){#vlGrid{max-height:34vh}.vlSource{padding:6px 10px}}

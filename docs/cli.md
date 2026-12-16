@@ -1,0 +1,132 @@
+# TraceFS 命令行
+
+使用 Python 3.12。下列命令从源码根目录运行。示例脚本只在手动运行时创建自己的工作目录。
+
+## 命令行演示
+
+### 在本地归档并恢复两个版本
+
+双击 `start_demo.cmd`，或运行以下命令。
+
+```powershell
+python -B demo.py
+```
+
+每次在 `work` 下创建一个新目录。脚本打印出实际位置，演示后保留归档和样例，便于继续查看。首次从压缩包解压时，也可以运行 `python -B demo.py --dir work\classroom` 来指定固定位置。若该目录已有内容，直接复用下方查询即可。
+
+| 演示进度 | 可观察到的现象 |
+| --- | --- |
+| 1. 运行脚本并保存 V1 | `plot.py`、`scores.csv` 和 `loss.png` 各保存一份内容。 |
+| 2. 复制图到 `inbox/report.png`，改脚本并覆盖原图 | V2 用滑动平均画图。两版 6 条文件记录共用 5 份内容，CSV 只保存一份。 |
+| 3. 查询旧副本及其摘要 | 两种方式均命中 V1。原目录下的图已是 V2。 |
+| 4. 移除副本，另起进程恢复 | `restored` 中的 3 个文件逐个通过校验。可对比青色的旧图和 `demo` 下紫色的新图。 |
+| 5. 在隔离的归档副本中移除一个对象、改坏另一个 | 看到两项错误属于预期结果。恢复被取消，主归档完好。 |
+| 6. 补录 L07、L08，在第二个本地目录独立运行 W02 | 旧图匹配 L07 和 W02。两次运行生成相同字节，无法凭图判断复制来源。 |
+
+### 在演示库继续查询
+
+以下示例使用 `work\classroom`。若用随机目录演示，替换第一行的路径即可。
+
+```powershell
+$demo = 'work\classroom'
+$repo = "$demo\.tracefs"
+python -m tracefs --repo $repo list
+python -m tracefs --repo $repo search 'loss ext:png !backup'
+python -m tracefs --repo $repo search 'run:L07'
+python -m tracefs --repo $repo trace "$demo\restored\loss.png"
+python -m tracefs --repo $repo restore V1 --to "$demo\review" --dry-run
+```
+
+去掉 `--dry-run` 会真正恢复到 `review`。目标必须是尚不存在的目录，父目录应存在，且目标须在源目录和归档库之外。若有缺失、损坏或仅有摘要的对象，整次恢复取消。正式恢复时重新读取每个写出的文件校验 SHA-256。
+
+### 两种查询分别回答什么
+
+- `search` 只读取 SQLite 清单，适合先缩小范围。相同路径在两个快照中各占一行。默认返回 50 行，用 `--limit 10 --offset 10` 翻页，或用 `--count` 统计全部匹配版本。加 `--latest` 只看各环境每个根目录的最后一份完整快照。此时尚未核对磁盘。
+- `trace` 接收文件或完整的 64 个十六进制字符组成的 SHA-256 摘要。它校验对应归档，核对最新快照中的匹配文件，返回历史版本和成功运行的候选。只有文件名时可用 `trace --name loss.png` 列出同名版本。输出的“历史记录”表示来自较早快照。
+- 脚本调用可在子命令前加 `--json`。操作成功返回 0，业务失败返回 1，命令参数格式错误返回 2。零命中属于正常查询。
+
+### 搜索表达式
+
+用单引号包住整个 PowerShell 查询表达式。普通词和路径子串按 Unicode 大小写折叠匹配。原始路径区分大小写并完整保留。
+
+| 表达式 | 含义 |
+| --- | --- |
+| `loss ext:png;svg !backup` | 文件名含 loss，扩展名为 png 或 svg，排除名称含 backup 的版本。 |
+| `"loss curve"` | 文件名含连续短语。 |
+| `file:loss?.png` | 对整个文件名匹配通配符，问号匹配一个字符，星号匹配零到多个字符。 |
+| `loss curve\|ext:txt` | 文件名含 loss，且满足名称含 curve 或扩展名为 txt。竖线优先于空格。 |
+| `path:demo/ ext:png` | 用根目录与相对路径组成的完整路径筛选，可使用斜杠或反斜杠。 |
+| `env:local-A snap:V1` | 环境和快照标签精确匹配，区分大小写。 |
+| `run:L07` | 仅列编号精确匹配的成功运行所登记的输出。不同环境可有相同运行编号。 |
+
+## 在自己的测试目录建库
+
+请先选择一个小的、允许保存其内容的目录。以下命令假设该目录叫 `sample`，含指定的三个文件。归档库放在采集目录外。省略 `--repo` 时默认用当前工作目录下的 `.tracefs`。
+
+```powershell
+python -m tracefs snapshot sample --label S1 --env local
+python -m tracefs record S1 --run R1 --script plot.py --input scores.csv --output loss.png
+python -m tracefs trace sample\loss.png
+python -m tracefs restore S1 --to recovered
+```
+
+- 默认归档不超过 64 MiB 的单个文件，大文件只记摘要。可显式指定 `--max-mib 256` 或对整次快照用 `--index-only`。若库中已有相同字节，旧清单也可复用。归档按原始字节保存，未加密。
+- 快照标签在库内唯一。只采集普通文件，遇到链接、联接点或读取失败，整次快照不提交。归档保留相对路径和字节，未保存空目录、权限、时间属性或 NTFS 备用数据流。
+- `record` 是人工补录。使用快照内的相对路径。输入、配置和输出可分别重复使用 `--input`、`--config`、`--output`。失败运行加 `--status failed`，反查不会把它列为来源。补录内容的真实性由记录者负责。
+- 本地演示使用人工补录，跨环境演示使用自动记录，两者在查询结果中分别标明。第一阶段已有归档可继续读取。
+
+## 在 Windows 和 WSL 之间追溯实验
+
+本机双击 `start_wsl_demo.cmd`，或指定已安装的发行版。演示需要 Windows 的 Python 和 WSL 中的 python3 均为 3.12，且 WSL 能访问本项目所在的 Windows 目录。
+
+```powershell
+python -B demo_wsl.py --distro Ubuntu-24.04
+```
+
+程序在 Linux 的新临时目录中真正执行两版绘图脚本。Windows 通过改名后的旧图定位 L07，按新图摘要定位 L08，再核对当时的脚本、CSV 和配置。程序清理 Linux 临时目录和改名副本后，从 Windows 归档恢复四份文件。最后在 Windows 独立运行 W02，观察同一图片如何关联两个候选。演示仅运行项目自带样例。
+
+每次演示都会在 `work` 下创建新目录，结束时打印位置。以下命令假设演示目录为 `work\ubuntu-stage2`。在新解压的项目中，可先运行 `python -B demo_wsl.py --dir work\ubuntu-stage2`，或换成上次实际打印的路径。
+
+```powershell
+$demo = 'work\ubuntu-stage2'
+$repo = "$demo\.tracefs"
+python -m tracefs --repo $repo runs
+python -m tracefs --repo $repo trace "$demo\restored\loss.png"
+python -m tracefs --repo $repo search 'env:wsl:Ubuntu-24.04 run:L07'
+python -m tracefs --repo $repo restore V1 --file settings.json --to "$demo\only-config" --dry-run
+```
+
+## 记录自己的实验
+
+先确认项目是自己信任的代码。下面的 `run` 会执行指定的脚本，脚本可以修改自己的工作目录。请替换示例路径和参数。只采集文件时使用 `snapshot`，它不会执行被扫描目录中的脚本。
+
+```powershell
+$root = '/home/yourname/project'
+python -m tracefs run $root --wsl Ubuntu-24.04 --label U1 --run L01 --script plot.py --input scores.csv --config settings.json --output loss.png
+python -m tracefs snapshot $root --wsl Ubuntu-24.04 --label U2
+python -m tracefs runs
+```
+
+本地 Windows 实验将 `$root` 换为本地路径，去掉 `--wsl Ubuntu-24.04`。归档库应放在源目录外。脚本和各角色路径都相对项目根目录，运行时也以它为工作目录。Linux 与 Windows 的位置分别记录，未自动合并挂载别名。
+
+- `run` 在执行前记录脚本、输入、配置及已存在输出的摘要。运行后逐项判定输出新建、内容变化或文件实例替换，并核对快照。只修改时间和原地重写同样字节都不能证明生成，系统不会把旧文件归给本次运行。执行报错或输入发生变化时也不发布成功记录。用 `runs` 查看失败原因。
+- 运行记录仅覆盖声明的角色。文件状态与摘要可以核对运行前后版本，不能证明某行代码确实读取过某个文件。脚本失败时，它本身已经写出的文件不会自动撤销。目录快照仍采集整个选定目录。
+- `trace` 默认使用 WSL 最近一次完整快照，显示采集时间，不启动发行版。追加 `--live` 可向正在运行的发行版核对最新匹配项。发行版停止或路径不可访问时保留旧记录。时间使用 UTC。
+- `restore --file` 精确选取一个相对路径，保留子目录层级。即使其他文件只有摘要，所选文件有完整对象就能恢复。缺省时要求整份快照都通过预检。Linux 中只有大小写不同的名称可分别采集和单独恢复，整份恢复到 Windows 会预先报告冲突。
+
+### 在 Python 中划定运行范围
+
+以下代码在项目根目录执行，假设 `sample` 中已有 `plot.py` 和 `scores.csv`。上下文管理器负责观察版本。代码块内的调用负责运行实验。
+
+```python
+from pathlib import Path
+import subprocess
+import sys
+from tracefs import experiment
+
+root = Path("sample").resolve()
+with experiment("A01", label="A1", repo=".tracefs", root=root, script="plot.py",
+                inputs=["scores.csv"], outputs=["loss.png"]) as result:
+    subprocess.run([sys.executable, "-B", "plot.py"], cwd=root, check=True)
+print(result)
+```

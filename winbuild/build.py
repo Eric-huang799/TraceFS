@@ -10,7 +10,7 @@ import tempfile
 
 from PIL import Image, ImageDraw
 import tkinterdnd2
-from demo import draw
+from winbuild.version_resource import resource
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,19 +34,14 @@ def build(target):
     target.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(prefix="build-",dir=target) as tmp:
         stage=Path(tmp)
-        assets=stage/"samples"
-        assets.mkdir()
-        draw(assets/"V1",1)
-        draw(assets/"V2",3)
         ico=stage/"TraceFS.ico"
         icon(ico)
         cmd=[sys.executable, "-B", "-m", "PyInstaller", "--noconfirm", "--noupx",
              "--onefile", "--windowed", "--name", "TraceFS", "--icon", str(ico),
-             "--version-file", str(ROOT/"winbuild"/"version.txt"), "--paths", str(ROOT),
+             "--version-file", str(resource(stage)), "--paths", str(ROOT),
              "--specpath", str(stage), "--workpath", str(stage/"work"), "--distpath", str(target)]
         def data(source, dest):
             cmd.extend(["--add-data", f"{source}{os.pathsep}{dest}"])
-        data(assets, "samples")
         data(ico, ".")
         # WSL runs its own python3 against this small set of regular source files.
         for name in ("__init__", "catalog", "collect", "experiment", "record", "restore", "store", "worker"):

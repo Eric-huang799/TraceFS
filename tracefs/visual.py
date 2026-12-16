@@ -34,16 +34,20 @@ def runtime():
 
 
 class VisualSession:
-    def __init__(self,home):
+    def __init__(self,home,*,gallery=None):
         self.base=Path(home)/"visual-qwen2b-v1"
         self.config=self.base/"directories.json"
         store.reject_links(self.config)
-        self.roots=json.loads(self.config.read_text(encoding="utf8")) if self.config.exists() else []
+        self.read_only=gallery is not None
+        if self.read_only:
+            self.roots=[str(local(gallery))]
+        else:
+            self.roots=json.loads(self.config.read_text(encoding="utf8")) if self.config.exists() else []
         self.proc=None
         self.lock=threading.RLock()
         self.data=dict(busy=False,searching=False,loaded=False,phase="",progress={},info={},error="")
         self.root=self.roots[0] if self.roots else ""
-        self.result=self.full=None
+        self.result=self.full=self.resume=None
         if self.root:
             self.inspect()
 
@@ -84,6 +88,8 @@ class VisualSession:
                 with self.lock:
                     if self.proc is not proc:
                         return
+                    if "resume" in msg:
+                        self.resume=msg.pop("resume")
                     if "result" in msg:
                         self.result=msg.pop("result")
                     if "full" in msg:
@@ -96,7 +102,7 @@ class VisualSession:
                     self.proc=None
                     if not idle and not self.data["error"]:
                         self.data["error"]="视觉进程已退出，请检查 Python、PyTorch 和 Transformers 环境"
-                    self.data.update(loaded=False,busy=False,searching=False,phase="已释放模型")
+                    self.data.update(loaded=False,busy=False,searching=False,phase="已释放模型",stage="off")
             proc.stdout.close()
             proc.stdin.close()
             proc.wait()
@@ -119,7 +125,11 @@ class VisualSession:
             raise ValueError("请配置 TRACEFS_VISUAL_PYTHON 指向本机 Python")
         if not (local(model)/"model.safetensors").is_file():
             raise ValueError("缺少 Qwen3-VL-Embedding-2B，请检查模型目录")
-        self.base.mkdir(exist_ok=True,parents=True)
+        if self.read_only:
+            if not self.db_path().is_file():
+                raise ValueError("请先在视觉搜图中为此文件夹建立索引")
+        else:
+            self.base.mkdir(exist_ok=True,parents=True)
         script=Path(__file__).with_name("visual_worker.py")
         env=dict(os.environ,HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",HF_HUB_DISABLE_TELEMETRY="1",
                  TOKENIZERS_PARALLELISM="false",OPENBLAS_NUM_THREADS="2",MKL_NUM_THREADS="2",
@@ -139,13 +149,13 @@ class VisualSession:
                 ctypes.windll.kernel32.SetDllDirectoryW(str(sys._MEIPASS))
         self.data.update(phase="正在启动视觉进程",error="")
         threading.Thread(target=self.read,args=(self.proc,),daemon=True).start()
-        self.send("open",model=str(model),root=self.root,db=str(self.db_path()))
+        self.send("open",model=str(model),root=self.root,db=str(self.db_path()),read_only=self.read_only)
 
     def close(self):
         with self.lock:
             proc,self.proc=self.proc,None
-            loading=not self.data["loaded"]
-            self.data.update(loaded=False,searching=False,busy=False,phase="已释放模型")
+            loading=not self.data["loaded"] or self.data.get("stage")=="loading"
+            self.data.update(loaded=False,searching=False,busy=False,phase="已释放模型",stage="off")
         if proc:
             try:
                 if loading:
@@ -162,7 +172,24 @@ class VisualSession:
 
     def dispatch(self,action,**args):
         with self.lock:
+            if self.read_only and action not in ("status","search","page","result","release"):
+                raise ValueError("此图库仅供查询")
             if action=="status":
+                return self.status()
+            if action=="foreground":
+                if self.proc:
+                    self.send("foreground")
+                return self.status()
+            if action=="dismiss":
+                self.result=self.full=self.resume=None
+                if self.proc:
+                    self.send("background")
+                return self.status()
+            if action=="preload":
+                if (self.root and self.data["info"].get("total") and self.status()["available"]
+                        and not self.data["busy"] and not self.data["searching"]):
+                    self.start()
+                    self.send("preload")
                 return self.status()
             if action=="warm":
                 if (not self.proc and self.root and self.data["info"].get("total")
@@ -175,7 +202,7 @@ class VisualSession:
                 return self.full
             if action=="pause":
                 if self.proc and self.data["busy"]:
-                    if self.data["loaded"]:
+                    if self.data["loaded"] and self.data.get("stage")!="loading":
                         self.send("pause")
                     else:
                         self.close()
@@ -208,7 +235,7 @@ class VisualSession:
                 store.reject_links(temp)
                 temp.write_text(json.dumps(self.roots),encoding="utf8")
                 temp.replace(self.config)
-                self.result=self.full=None
+                self.result=self.full=self.resume=None
                 self.data.update(phase="",error="",device="")
                 self.inspect()
                 return self.status()
@@ -226,6 +253,8 @@ class VisualSession:
                 ref=args.get("reference","")
                 if ref:
                     ref=str(local(ref))
+                    if self.read_only and not Path(ref).is_relative_to(self.root):
+                        raise ValueError("参考图必须位于授权图库内")
                 if not text and not ref:
                     raise ValueError("请输入画面描述或选一张参考图。只查后缀可使用普通搜索。")
                 lo=epoch(args.get("start")) if args.get("start") else None
@@ -235,12 +264,17 @@ class VisualSession:
                 query=dict(text=text,reference=ref,extensions=extensions if extensions!=EXTENSIONS else (),
                            lo=lo*10**9 if lo is not None else None,hi=hi*10**9 if hi is not None else None)
                 self.start()
-                self.result=None
+                if self.read_only:
+                    query["offset"]=int(args.get("offset",0))
+                self.result=self.resume=None
                 self.send("search",query=query)
-            elif action=="page" and self.proc:
-                self.result=None
-                self.send(action,offset=int(args["offset"]))
-            elif action=="zoom" and self.proc:
+            elif action=="page" and (self.proc or self.resume):
+                self.start()
+                self.send(action,offset=int(args["offset"]),resume=self.resume)
+            elif action=="zoom":
+                if not self.result or not any(row["path"]==args["path"] for row in self.result["rows"]):
+                    raise ValueError("请选择本页中的图片")
+                self.start()
                 self.full=None
                 self.send(action,path=str(local(args["path"])))
             else:

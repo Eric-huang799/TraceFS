@@ -31,7 +31,8 @@ def check_ui(folder, results):
 
         results["tk"] = root.tk.call("info", "patchlevel")
         results["drag_drop"] = str(root.tk.call("package", "require", "tkdnd"))
-        app.demo()
+        from winbuild.check_assets import generate
+        app.open_demo(bundled.prepare(folder/"work"/"desktop-demo", generate(folder)))
         idle()
         require(len(app.grid.get_children()) == 3, app.status.get())
         require(app.image is not None, "thumbnail")
@@ -68,7 +69,7 @@ def check_ui(folder, results):
 
 def check_wsl(folder, distro, results):
     # Read only the deterministic packaged fixture via the distro's drive mount.
-    source = Path(__file__).resolve().parents[1]/"samples"/"V1"
+    source = folder/"samples"/"V1"
     out = subprocess.check_output(["wsl.exe", "--distribution", distro, "--cd", str(source),
                                    "--exec", "pwd"], creationflags=subprocess.CREATE_NO_WINDOW, timeout=40)
     path = out.decode("utf-8").strip()
