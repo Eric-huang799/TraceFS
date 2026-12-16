@@ -1,0 +1,26 @@
+TraceFS 1.0.0 Windows x64 | Local inference components
+
+The optional visual search worker uses a local Python installation with PyTorch,
+Transformers, NumPy and Pillow. They are installed separately for this worker.
+Qwen3-VL-Embedding-2B, Apache-2.0
+https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B
+Checkpoint revision 9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda
+Model interface reference https://github.com/QwenLM/Qwen3-VL-Embedding
+Design references https://github.com/alpaim/vecDir and https://github.com/ceveyne/find-image-docs
+TraceFS implements its own local index and user interface.
+
+NobodyWho 6.0.0, Windows ABI3 native extension, unmodified.
+License EUPL-1.2. See EUPL-1.2.txt.
+Source and contributors https://github.com/nobodywho-ooo/nobodywho
+Distribution https://pypi.org/project/nobodywho/6.0.0/
+The included binary is from nobodywho-6.0.0-cp39-abi3-win_amd64.whl.
+The Python integration uses the local Chat, Model and Encoder APIs.
+Audio features, model downloads and remote services are unused.
+
+Model weights are supplied separately and are not bundled in the application or source ZIP.
+OpenBMB MiniCPM-V 2.6 https://huggingface.co/openbmb/MiniCPM-V-2_6
+Qwen3-Embedding-0.6B https://huggingface.co/Qwen/Qwen3-Embedding-0.6B
+
+The WebView2 SDK and Python license files are included in the application bundle.
+Pillow 11.3.0 supplies WebP decoding and PNG encoding. The Pillow and bundled
+library notices are included in notices/Pillow/LICENSE.

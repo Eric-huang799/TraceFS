@@ -1,0 +1,52 @@
+{
+  "exe_sha256": "9e810b9429513af98409fb61d87e0e3ca885adcc14b58fe65ac23896cd035c53",
+  "python_tests": 93,
+  "with_models": {
+    "ok": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": true,
+    "visual": {
+      "first": "curve.WEBP",
+      "filtered": "curve.WEBP",
+      "reference": "curve.jpg",
+      "mixed": "curve.WEBP",
+      "info": {
+        "completed": 1797391592,
+        "total": 4,
+        "unique": 4
+      },
+      "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "load_ms": 15568
+    },
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    }
+  },
+  "without_models": {
+    "ok": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": false,
+    "visual": null
+  }
+}

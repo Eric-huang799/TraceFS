@@ -1,0 +1,110 @@
+"""Preflight every path and object. Copy only into a fresh directory."""
+from pathlib import Path, PureWindowsPath
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+
+from . import catalog, collect, store
+
+
+def validate_paths(paths):
+    seen, files = {}, set()
+    for name in paths:
+        parts = name.split("/")
+        for i, part in enumerate(parts):
+            if (part in {"", ".", ".."} or part.endswith((" ", "."))
+                    or any(c in '<>:"\\|?*' or ord(c) < 32 for c in part)
+                    or PureWindowsPath(part).is_reserved()):
+                raise ValueError(f"不安全的相对路径 {name}")
+            prefix = "/".join(parts[:i+1])
+            key = prefix.casefold()
+            leaf = i + 1 == len(parts)
+            if key in seen and (seen[key] != prefix or key in files or leaf):
+                raise ValueError(f"目标路径冲突 {seen[key]} / {name}")
+            seen[key] = prefix
+            if leaf:
+                files.add(key)
+
+
+def host_source(db, snap):
+    if not snap["environment"].startswith("wsl:"):
+        return Path(snap["root"])
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mounted_sources'").fetchone():
+        row = db.execute("SELECT host_path FROM mounted_sources WHERE snapshot=?", (snap["id"],)).fetchone()
+        if row:
+            return Path(row[0])
+    # Older databases have no saved mapping. Conservatively guard the standard drive mount.
+    m = re.fullmatch(r"/mnt/([a-zA-Z])(?:/(.*))?", snap["root"], re.S)
+    return Path(m[1]+":/", m[2] or "") if m else None
+
+
+def manifest_key(db, repo, snap, target, file, rows):
+    stat = (repo/"catalog.sqlite3").stat()
+    identity = catalog.library_id(db,repo)
+    key = [str(repo.resolve()), stat.st_dev, stat.st_ino, identity, dict(snap),
+           str(target.resolve()), file]
+    digest = hashlib.sha256(json.dumps(key, sort_keys=True).encode())
+    for row in rows:
+        digest.update(json.dumps(list(row), separators=(",",":")).encode())
+    return digest.hexdigest()
+
+
+def restore(db, repo, label, destination, dry_run=False, file=None, expected=None):
+    if not db.in_transaction:
+        db.execute("BEGIN")
+    snap = catalog.by_label(db, label)
+    target = collect.absolute(destination)
+    collect.separate(repo.resolve(), target.resolve())
+    src = host_source(db, snap)
+    if src is not None and target.resolve().is_relative_to(src.resolve()):
+        raise ValueError("请选择快照源目录之外的新目录")
+    if target.exists():
+        raise ValueError(f"目标已存在，请换一个新目录 {target}")
+    if not target.parent.is_dir():
+        raise ValueError(f"目标的父目录不存在 {target.parent}")
+    if file is not None:
+        if not snap["environment"].startswith("wsl:"):
+            file = file.replace("\\", "/")
+        validate_paths([file])
+    rows = catalog.manifest(db, snap["id"], file)
+    if file is not None and not rows:
+        raise ValueError(f"快照 {label} 中未找到 {file}")
+    paths = [row["path"] for row in rows]
+    validate_paths(paths)
+    stamp = manifest_key(db, repo, snap, target, file, rows)
+    if expected is not None and stamp != expected:
+        raise ValueError("归档库、清单或目标已变化，请重新预检")
+    checked, issues = {}, []
+    for row in rows:
+        digest = row["sha256"]
+        if digest not in checked:
+            checked[digest] = store.check(repo, digest, row["archived"])
+        if checked[digest] != "verified":
+            issues.append(dict(path=row["path"], problem=checked[digest], sha256=digest))
+    report = dict(label=label, target=str(target), dry_run=dry_run, paths=paths, file=file,
+                  verified=0, issues=issues, manifest_key=stamp)
+    if issues or dry_run:
+        return report
+
+    # Keep a private staging directory next to the destination on the same volume.
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".tracefs-") as tmp:
+        stage = collect.absolute(tmp) / "files"
+        stage.mkdir()
+        for row in rows:
+            obj = store.object_path(repo, row["sha256"])
+            out = stage / row["path"]
+            out.parent.mkdir(exist_ok=True, parents=True)
+            store.reject_links(out)
+            store.reject_links(obj)
+            with obj.open("rb") as src, out.open("xb") as dest:
+                shutil.copyfileobj(src, dest, store.BLOCK)
+            if store.sha256(out) != row["sha256"]:
+                raise ValueError(f"恢复后校验失败 {row['path']}")
+            report["verified"] += 1
+        store.reject_links(target)
+        if target.exists():
+            raise ValueError(f"目标已存在 {target}")
+        stage.rename(target)
+    return report

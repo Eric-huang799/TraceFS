@@ -1,0 +1,26 @@
+.diskStart{padding:clamp(20px,6vh,72px) 14px 25px;margin:auto;max-width:720px}
+.diskStart h2{font-size:16px;font-weight:600;margin:0 0 12px}
+.diskStart button{width:100%;justify-content:flex-start;padding:14px 10px;gap:13px;text-align:left;color:#313b4b}
+.diskStart button:hover{background:#f5f7fa}
+.diskStart button>svg:first-child{color:var(--blue);width:20px;height:20px}
+.diskStart button>svg:last-child{color:#98a2af;width:14px}
+.diskStart p{margin:21px 8px;color:var(--muted);font-size:12.5px;line-height:1.85}
+.diskStart code{background:#f3f5f8;border-radius:5px;padding:3px 7px;font:12px Consolas,monospace;color:#596675;margin-left:auto}
+.diskPanel{border:1px solid var(--line);border-radius:15px;padding:21px;background:linear-gradient(150deg,#f2f7ff,#fafbfe)}
+.diskPanel>span{display:flex;align-items:center;gap:7px;font-size:12px;color:#576479}
+.diskPanel strong{display:block;margin-top:15px;font-size:clamp(24px,2.25vw,37px);line-height:1.24;font-weight:600;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.diskPanel p,.diskPanel div{font-size:13px;color:#627288;margin-top:5px}
+.diskPanel div{padding-top:13px;border-top:1px solid #e1e7ef;margin-top:16px}
+#scanDot{width:8px;height:8px;border-radius:50%;background:#2586ef}
+#scanDot.readyDot{background:#34ac70}
+#scanDot.warnDot{background:#e09423}
+.diskHelp{font-size:13px;line-height:1.85}
+.diskPath{user-select:text;overflow-wrap:anywhere}
+.diskActions{display:flex;flex-wrap:wrap;gap:9px;margin:19px 0}
+#diskArchive{color:var(--blue);font-size:13px;padding:6px}
+.diskMode #total{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diskMode .fileName>.folderArt{flex:none}
+.diskMode .preview>.folderArt{transform:scale(2.3)}
+.diskMode .meta>.diskPath{display:block;overflow:visible;white-space:normal}
+#diskRank,#diskStop{padding:0 12px}
+@media(max-width:1060px){.diskStart button code{display:none}.diskStart button>svg:last-child{margin-left:auto}}

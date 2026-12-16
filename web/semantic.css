@@ -1,0 +1,50 @@
+#describe .symbol{color:#5861db}
+.semantic .aiScope{display:flex;gap:8px;align-items:center;color:#5d6879;font-size:12px;margin:-8px 0 12px}
+.aiScope span{margin-right:auto}
+.aiScope button{color:var(--blue);padding:4px 6px}
+.semantic .clue{color:#22705d;font-size:12px;margin-top:4px}
+.semantic .pickVersion time{margin-left:auto;color:#667185;font-variant-numeric:tabular-nums;max-width:32%}
+.semantic .pickVersion svg{margin-left:0;flex-shrink:0}
+.semantic .lead span{flex-shrink:0}
+.basis{color:#20785d;margin-left:9px}
+dialog.semantic{width:min(672px,94vw);padding:22px 26px}
+.semantic header{margin-bottom:16px}
+.semantic .ask,.semantic .scopes,.indexBar,.lead,.pager{display:flex;align-items:center;gap:10px}
+.semantic .ask .primary{height:38px;min-width:76px}
+.semantic .ask .search{height:39px}
+.semantic .scopes{margin:12px 0 6px;flex-wrap:wrap}
+.semantic .scopes select{max-width:28%}
+#aiFormat{min-width:96px}
+.semantic select,#dates input[type=date],#aiFilter{background:#f3f5f7;font:12.5px "Segoe UI","Microsoft YaHei UI",sans-serif;border:0;border-radius:8px;padding:5px 8px;color:#424955;cursor:pointer;min-height:30px;max-width:38%}
+.semantic select:focus-visible,#dates input:focus-visible{outline:2px solid var(--blue)}
+#aiFilter{gap:5px;margin-left:auto;background:none}
+#aiFilter[aria-expanded=true],#aiFilter:hover{background:var(--tint);color:var(--blue)}
+#aiFilter svg{width:15px;height:15px}
+#dates{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:#555f6e;margin:10px 0}
+#dates label{margin:0 0 0 6px;display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px}
+#dates small,#aiModel,.semantic .privacy,.semantic .hint,.lead span{font-size:12px;color:#6b737f}
+#dates small{width:100%}
+#aiResults{max-height:min(43vh,410px);overflow:auto;overscroll-behavior:contain;font-size:13px;scrollbar-gutter:stable}
+#aiResults:not(:empty){padding:10px 0 2px}
+.semantic .hint{padding-bottom:6px}
+.semantic article{display:grid;grid-template-columns:142px minmax(0,1fr);gap:16px;padding:13px 6px 13px 0;border-top:1px solid var(--line)}
+.semantic .mini{height:112px;display:grid;place-items:center;align-self:center;border-radius:11px;border:1px solid var(--line);background:#f6f7f9;color:#a1a8b1;overflow:hidden}
+.mini img{display:block;width:100%;height:110px;object-fit:contain}
+.lead{justify-content:space-between;font-size:13px}
+.semantic .caption{margin:4px 0 7px;color:#535b69;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;user-select:text}
+.pickVersion{width:100%;padding:5px 8px;gap:10px;font-size:12px;line-height:1.4;color:#535e6f;justify-content:flex-start;background:#f5f7fa;margin-top:3px}
+.pickVersion b{color:#1073d8;max-width:32%}
+.pickVersion svg{width:14px;height:14px;margin-left:auto;color:#74869c}
+.pickVersion:hover{background:var(--tint)}
+.semantic summary,.pager button{font-size:12px;color:var(--blue);margin-top:4px;cursor:pointer;padding:4px 6px}
+.pager{justify-content:center;font-size:12px}
+.indexBar{margin:14px 0 9px;border-top:1px solid var(--line);padding-top:14px}
+.indexBar>div{flex:1;min-width:0}
+.indexBar strong{display:block;font-size:13px;font-weight:550;overflow-wrap:anywhere}
+#aiModel{display:block;font-family:"Segoe UI",sans-serif;margin-top:2px;overflow-wrap:anywhere}
+#aiClear{color:#68717e;font-size:12px;padding:6px}
+#aiClear:hover{color:#b72b20;background:#fff2f1}
+.semantic .privacy{line-height:1.65}
+.semantic .error:empty{display:none}
+@media(max-height:680px){#aiResults{max-height:32vh}dialog.semantic{padding:14px 21px}.semantic header{margin-bottom:12px}}
+@media(max-width:880px){#title{gap:9px}#describe,#create{padding:0 10px}}

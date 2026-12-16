@@ -1,0 +1,493 @@
+{
+  "说明": [
+    "本机 Core Ultra 9 275HX，RTX 5080 Laptop，Intel Graphics。测试期间使用电池，电量与功耗调度可能影响速度。",
+    "图库为 136 张合成图，已有索引。原版与文字优先试用版使用独立的新进程，各连续进行 5 次文字与 4 次新图检索，耗时含 12 张预览及进程通信，不含窗口绘制、人工打字和建库。",
+    "CPU 通过进程变量屏蔽 CUDA，使用试用版默认 FP32 回退。只测了首张新图，未测后续图片。峰值为进程峰值工作集，含映射文件。",
+    "核显使用临时 OpenVINO FP16 实验，沿用原 2B 检查点和同一个测试图库，不含界面和进程通信。首次文字计时自脚本开始到首屏，首次图像含额外编译准备，引用匹配的第 2~4 张作为连续查询。各设备不具备严格的等条件硬件对比。",
+    "余弦相似度相对原版 BF16 向量，不代表识别准确率。核显与程序共同的 9 次查询首张结果一致。"
+  ],
+  "summary": {
+    "original_rtx": {
+      "n": 9,
+      "cold_text_sec": 45.9543,
+      "warm_text_median_sec": 0.2814,
+      "first_new_image_sec": 0.6159,
+      "warm_new_image_median_sec": 0.3914,
+      "total_sec": 48.8854,
+      "excluding_first_text_sec": 2.9311
+    },
+    "preview_rtx": {
+      "n": 9,
+      "cold_text_sec": 13.4962,
+      "warm_text_median_sec": 0.24225,
+      "first_new_image_sec": 1.505,
+      "warm_new_image_median_sec": 0.326,
+      "total_sec": 16.973,
+      "excluding_first_text_sec": 3.4768
+    },
+    "cpu": {
+      "n": 6,
+      "cold_text_sec": 48.5716,
+      "warm_text_median_sec": 1.77925,
+      "first_new_image_sec": 15.9955,
+      "warm_new_image_median_sec": null,
+      "total_sec": 71.7217,
+      "excluding_first_text_sec": 23.1501
+    },
+    "intel_openvino_experiment": {
+      "first_text_sec": 27.162,
+      "warm_text_median_sec": 0.232,
+      "extra_first_image_sec": 10.5235,
+      "warm_image_median_sec": 1.5716
+    },
+    "speedup_ratio": 2.8802,
+    "wait_reduction_percent": 65.28
+  },
+  "details": {
+    "original_rtx": {
+      "engine": "original",
+      "images": 136,
+      "queries": [
+        {
+          "query": "cold_text",
+          "wall_s": 45.9543,
+          "worker_ms": 970.62,
+          "query_ms": 964.91,
+          "preview_included_ms": 1349.53,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.3065,
+          "worker_ms": 131.97,
+          "query_ms": 131.52,
+          "preview_included_ms": 283.79,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "44b8c05f9165f7.webp"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.2668,
+          "worker_ms": 104.44,
+          "query_ms": 104.02,
+          "preview_included_ms": 256.48,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "99b1c779fae928.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.296,
+          "worker_ms": 135.47,
+          "query_ms": 135.01,
+          "preview_included_ms": 284.88,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "d25b4fc3a121ee.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.2555,
+          "worker_ms": 91.92,
+          "query_ms": 91.49,
+          "preview_included_ms": 242.33,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "query": "first_image",
+          "wall_s": 0.6159,
+          "worker_ms": 448.85,
+          "query_ms": 448.42,
+          "preview_included_ms": 602.41,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "44b8c05f9165f7.webp"
+        },
+        {
+          "query": "warm_image",
+          "wall_s": 0.3904,
+          "worker_ms": 217.39,
+          "query_ms": 216.96,
+          "preview_included_ms": 364.65,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "99b1c779fae928.png"
+        },
+        {
+          "query": "warm_image",
+          "wall_s": 0.3914,
+          "worker_ms": 212.31,
+          "query_ms": 211.86,
+          "preview_included_ms": 364.94,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "d25b4fc3a121ee.png"
+        },
+        {
+          "query": "warm_image",
+          "wall_s": 0.4086,
+          "worker_ms": 243.24,
+          "query_ms": 242.81,
+          "preview_included_ms": 399.18,
+          "stage": null,
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 43482,
+          "first": "76f30506b6e5c1.png"
+        }
+      ],
+      "battery_start": 24,
+      "peak_rss_gib": 4.845,
+      "warm_text_median_s": 0.2814,
+      "warm_image_median_s": 0.3914,
+      "battery_end": 23
+    },
+    "preview_rtx": {
+      "engine": "preview",
+      "images": 136,
+      "queries": [
+        {
+          "query": "cold_text",
+          "wall_s": 13.4962,
+          "worker_ms": 11867.59,
+          "query_ms": 11862.96,
+          "preview_included_ms": 12264.4,
+          "stage": "text",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 11863,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.2258,
+          "worker_ms": 77.02,
+          "query_ms": 76.63,
+          "preview_included_ms": 217.84,
+          "stage": "text",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 11863,
+          "first": "44b8c05f9165f7.webp"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.245,
+          "worker_ms": 80.41,
+          "query_ms": 79.97,
+          "preview_included_ms": 228.23,
+          "stage": "text",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 11863,
+          "first": "99b1c779fae928.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.2452,
+          "worker_ms": 90.45,
+          "query_ms": 90.05,
+          "preview_included_ms": 234.91,
+          "stage": "text",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 11863,
+          "first": "d25b4fc3a121ee.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 0.2395,
+          "worker_ms": 82.34,
+          "query_ms": 81.92,
+          "preview_included_ms": 228.47,
+          "stage": "text",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 11863,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "query": "first_image",
+          "wall_s": 1.505,
+          "worker_ms": 1326.89,
+          "query_ms": 1326.44,
+          "preview_included_ms": 1485.39,
+          "stage": "vision",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 1294,
+          "first": "44b8c05f9165f7.webp"
+        },
+        {
+          "query": "warm_image",
+          "wall_s": 0.326,
+          "worker_ms": 157.74,
+          "query_ms": 157.32,
+          "preview_included_ms": 305.47,
+          "stage": "vision",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 1294,
+          "first": "99b1c779fae928.png"
+        },
+        {
+          "query": "warm_image",
+          "wall_s": 0.3176,
+          "worker_ms": 150.34,
+          "query_ms": 149.91,
+          "preview_included_ms": 294.22,
+          "stage": "vision",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 1294,
+          "first": "d25b4fc3a121ee.png"
+        },
+        {
+          "query": "warm_image",
+          "wall_s": 0.3727,
+          "worker_ms": 200.32,
+          "query_ms": 199.87,
+          "preview_included_ms": 352.03,
+          "stage": "vision",
+          "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+          "session_load_ms": 1294,
+          "first": "76f30506b6e5c1.png"
+        }
+      ],
+      "battery_start": 23,
+      "peak_rss_gib": 3.993,
+      "warm_text_median_s": 0.2422,
+      "warm_image_median_s": 0.326,
+      "battery_end": 23
+    },
+    "cpu": {
+      "engine": "cpu",
+      "images": 136,
+      "queries": [
+        {
+          "query": "cold_text",
+          "wall_s": 48.5716,
+          "worker_ms": 46967.89,
+          "query_ms": 46962.09,
+          "preview_included_ms": 47406.39,
+          "stage": "standard",
+          "device": "CPU",
+          "session_load_ms": 36753,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 1.7519,
+          "worker_ms": 1592.59,
+          "query_ms": 1592.11,
+          "preview_included_ms": 1741.26,
+          "stage": "standard",
+          "device": "CPU",
+          "session_load_ms": 36753,
+          "first": "44b8c05f9165f7.webp"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 1.7483,
+          "worker_ms": 1583.8,
+          "query_ms": 1583.36,
+          "preview_included_ms": 1732.37,
+          "stage": "standard",
+          "device": "CPU",
+          "session_load_ms": 36753,
+          "first": "99b1c779fae928.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 1.8066,
+          "worker_ms": 1636.87,
+          "query_ms": 1636.27,
+          "preview_included_ms": 1790.85,
+          "stage": "standard",
+          "device": "CPU",
+          "session_load_ms": 36753,
+          "first": "d25b4fc3a121ee.png"
+        },
+        {
+          "query": "warm_text",
+          "wall_s": 1.8478,
+          "worker_ms": 1672.44,
+          "query_ms": 1672.0,
+          "preview_included_ms": 1830.71,
+          "stage": "standard",
+          "device": "CPU",
+          "session_load_ms": 36753,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "query": "first_image",
+          "wall_s": 15.9955,
+          "worker_ms": 15824.84,
+          "query_ms": 15824.41,
+          "preview_included_ms": 15970.79,
+          "stage": "standard",
+          "device": "CPU",
+          "session_load_ms": 36753,
+          "first": "44b8c05f9165f7.webp"
+        }
+      ],
+      "battery_start": 26,
+      "peak_rss_gib": 12.691,
+      "warm_text_median_s": 1.7792,
+      "battery_end": 25
+    },
+    "intel_openvino_experiment": {
+      "devices": {
+        "GPU.0": "Intel(R) Graphics (iGPU)",
+        "GPU.1": "NVIDIA GeForce RTX 5080 Laptop GPU (dGPU)"
+      },
+      "selected": "GPU.0",
+      "dtype": "FP16",
+      "runtime": "2026.5.1-23908-ab249a03430-releases/2026/5.1",
+      "timing": {
+        "verified": 7.8951,
+        "language_prepared": 20.3638,
+        "language_compiled": 26.6493,
+        "text_done": 29.218,
+        "vision_prepared": 32.6296,
+        "vision_compiled": 38.4549,
+        "images_done": 49.7939
+      },
+      "language_hardware": [
+        "GPU.0"
+      ],
+      "text": [
+        {
+          "idx": 0,
+          "total_s": 0.5127,
+          "query_ms": 171.44,
+          "cos": 0.9998176097869873,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "idx": 1,
+          "total_s": 0.2496,
+          "query_ms": 104.79,
+          "cos": 0.9998311996459961,
+          "first": "44b8c05f9165f7.webp"
+        },
+        {
+          "idx": 2,
+          "total_s": 0.2308,
+          "query_ms": 116.15,
+          "cos": 0.9998302459716797,
+          "first": "99b1c779fae928.png"
+        },
+        {
+          "idx": 3,
+          "total_s": 0.2289,
+          "query_ms": 117.85,
+          "cos": 0.9998205900192261,
+          "first": "d25b4fc3a121ee.png"
+        },
+        {
+          "idx": 4,
+          "total_s": 0.2332,
+          "query_ms": 109.93,
+          "cos": 0.9998120069503784,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "idx": 5,
+          "total_s": 0.2423,
+          "query_ms": 112.42,
+          "cos": 0.9998372793197632,
+          "first": "7c64188a4300f4.webp"
+        },
+        {
+          "idx": 6,
+          "total_s": 0.2488,
+          "query_ms": 106.27,
+          "cos": 0.9998295307159424,
+          "first": "e55128ac0d11fd.png"
+        },
+        {
+          "idx": 7,
+          "total_s": 0.233,
+          "query_ms": 115.83,
+          "cos": 0.9997918605804443,
+          "first": "def1594185cb00.jpg"
+        },
+        {
+          "idx": 8,
+          "total_s": 0.2305,
+          "query_ms": 114.28,
+          "cos": 0.9997895956039429,
+          "first": "2b6e0dc127132e.png"
+        }
+      ],
+      "warm_text_median_s": 0.23199999999999998,
+      "vision_hardware": [
+        "GPU.0"
+      ],
+      "images": [
+        {
+          "idx": 0,
+          "total_s": 1.2866,
+          "query_ms": 1173.15,
+          "cos": 0.9983586072921753,
+          "first": "44b8c05f9165f7.webp"
+        },
+        {
+          "idx": 1,
+          "total_s": 1.5716,
+          "query_ms": 1461.03,
+          "cos": 0.9978474378585815,
+          "first": "99b1c779fae928.png"
+        },
+        {
+          "idx": 2,
+          "total_s": 0.9891,
+          "query_ms": 891.96,
+          "cos": 0.9992615580558777,
+          "first": "d25b4fc3a121ee.png"
+        },
+        {
+          "idx": 3,
+          "total_s": 1.8748,
+          "query_ms": 1753.06,
+          "cos": 0.9968552589416504,
+          "first": "76f30506b6e5c1.png"
+        },
+        {
+          "idx": 4,
+          "total_s": 1.069,
+          "query_ms": 963.76,
+          "cos": 0.9985093474388123,
+          "first": "7c64188a4300f4.webp"
+        },
+        {
+          "idx": 5,
+          "total_s": 1.4844,
+          "query_ms": 1371.04,
+          "cos": 0.9989980459213257,
+          "first": "e55128ac0d11fd.png"
+        },
+        {
+          "idx": 6,
+          "total_s": 0.9632,
+          "query_ms": 860.25,
+          "cos": 0.9994227290153503,
+          "first": "def1594185cb00.jpg"
+        },
+        {
+          "idx": 7,
+          "total_s": 1.8381,
+          "query_ms": 1726.76,
+          "cos": 0.9990029335021973,
+          "first": "2b6e0dc127132e.png"
+        }
+      ],
+      "warm_images_median_s": 1.5716
+    }
+  }
+}

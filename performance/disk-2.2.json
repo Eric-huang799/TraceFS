@@ -1,0 +1,289 @@
+{
+  "sha256": "dbca3b9e143643d400409194776d15dadbec248018e45c6ea81d2ecb93481d40",
+  "checks": {
+    "local_models": {
+      "ok": true,
+      "versions": 9,
+      "width": 1282,
+      "height": 846,
+      "restored": 3,
+      "matched": 2,
+      "disk": true,
+      "semantic": {
+        "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+        "versions": 3,
+        "unique": 2,
+        "reused": 2,
+        "hits": 2,
+        "runs": 3
+      },
+      "wsl": {
+        "distro": "Ubuntu-24.04",
+        "state": "current",
+        "verified": 3
+      }
+    },
+    "portable": {
+      "ok": true,
+      "versions": 9,
+      "width": 1282,
+      "height": 846,
+      "restored": 3,
+      "matched": 2,
+      "disk": true
+    }
+  },
+  "rust": 38,
+  "unittest": 78,
+  "gui": 2,
+  "desktop_review": 6,
+  "stage1": 6,
+  "first": {
+    "count": 3918249,
+    "skipped": 9714,
+    "generation": 1375,
+    "ready": 1,
+    "watching": 1,
+    "lost": 0,
+    "cached": 0,
+    "progress": 3918249,
+    "total": 0,
+    "roots": [
+      "C:\\"
+    ],
+    "rows": [],
+    "ready_s": 135.743,
+    "cached_s": false,
+    "SA_AFSA ext:png dm:2026-01-01..2026-07-01": {
+      "total": 9,
+      "ms": [
+        18.9,
+        19.6,
+        17.0,
+        18.4,
+        20.6,
+        17.8,
+        20.0
+      ]
+    },
+    "ext:png": {
+      "total": 183079,
+      "ms": [
+        11.1,
+        9.6,
+        9.8,
+        9.8,
+        9.8,
+        9.7,
+        9.7
+      ]
+    },
+    "退火": {
+      "total": 0,
+      "ms": [
+        62.4,
+        65.3,
+        64.2,
+        63.1,
+        58.1,
+        61.3,
+        67.1
+      ]
+    },
+    "path:301 ext:m": {
+      "total": 6,
+      "ms": [
+        67.1,
+        60.1,
+        58.7,
+        62.1,
+        63.9,
+        63.2,
+        63.9
+      ]
+    },
+    "size:>1gb": {
+      "total": 79,
+      "ms": [
+        37.9,
+        34.0,
+        37.5,
+        20.0,
+        38.8,
+        43.9,
+        18.7
+      ]
+    },
+    "related": {
+      "total": 20,
+      "considered": 20,
+      "scripts": 13,
+      "ms": 85.73,
+      "matches": [
+        [
+          1,
+          "SA_AFSA_v3_results.png",
+          0.634247
+        ],
+        [
+          2,
+          "SA_AFSA_v3_results.png",
+          0.634247
+        ],
+        [
+          3,
+          "SA_AFSA_v3_results.png",
+          0.634247
+        ],
+        [
+          4,
+          "SA_AFSA_results.png",
+          0.634247
+        ],
+        [
+          5,
+          "SA_AFSA_results.png",
+          0.634247
+        ],
+        [
+          6,
+          "SA_AFSA_results.png",
+          0.634247
+        ]
+      ]
+    },
+    "final": {
+      "count": 3918250,
+      "skipped": 9714,
+      "generation": 3577,
+      "ready": 1,
+      "watching": 1,
+      "lost": 0,
+      "cached": 0,
+      "progress": 3918249,
+      "total": 0,
+      "roots": [
+        "C:\\"
+      ],
+      "rows": []
+    },
+    "size": 225183251
+  },
+  "second": {
+    "count": 3917918,
+    "skipped": 9706,
+    "generation": 65,
+    "ready": 1,
+    "watching": 1,
+    "lost": 0,
+    "cached": 1,
+    "progress": 3917917,
+    "total": 0,
+    "roots": [
+      "C:\\"
+    ],
+    "rows": [],
+    "ready_s": 38.34,
+    "cached_s": 0.869,
+    "SA_AFSA ext:png dm:2026-01-01..2026-07-01": {
+      "total": 9,
+      "ms": [
+        20.1,
+        18.4,
+        17.8,
+        17.8,
+        18.0,
+        18.0,
+        19.4
+      ]
+    },
+    "ext:png": {
+      "total": 183079,
+      "ms": [
+        10.6,
+        10.9,
+        9.8,
+        10.0,
+        10.7,
+        9.7,
+        10.0
+      ]
+    },
+    "退火": {
+      "total": 0,
+      "ms": [
+        38.1,
+        57.7,
+        69.3,
+        50.0,
+        61.0,
+        48.9,
+        87.5
+      ]
+    },
+    "path:301 ext:m": {
+      "total": 6,
+      "ms": [
+        63.2,
+        66.5,
+        64.5,
+        66.7,
+        74.3,
+        64.5,
+        66.2
+      ]
+    },
+    "size:>1gb": {
+      "total": 79,
+      "ms": [
+        21.3,
+        23.4,
+        14.2,
+        40.4,
+        32.0,
+        34.7,
+        18.1
+      ]
+    },
+    "related": {
+      "total": 20,
+      "considered": 20,
+      "scripts": 13,
+      "ms": 97.6,
+      "matches": [
+        [
+          1,
+          "SA_AFSA_v3_results.png",
+          0.634247
+        ],
+        [
+          2,
+          "SA_AFSA_v3_results.png",
+          0.634247
+        ],
+        [
+          3,
+          "SA_AFSA_results.png",
+          0.634247
+        ]
+      ]
+    },
+    "final": {
+      "count": 3917918,
+      "skipped": 9706,
+      "generation": 73,
+      "ready": 1,
+      "watching": 1,
+      "lost": 0,
+      "cached": 1,
+      "progress": 3917917,
+      "total": 0,
+      "roots": [
+        "C:\\"
+      ],
+      "rows": []
+    },
+    "size": 225160380
+  },
+  "first_query_after_cache_ms": 19
+}

@@ -1,0 +1,10 @@
+[package]
+name = "ev-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ev-core = { path = "../ev-core" }
+ev-query = { path = "../ev-query" }
+ev-ntfs = { path = "../ev-ntfs" }

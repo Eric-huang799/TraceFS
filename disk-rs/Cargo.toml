@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/ev-core","crates/ev-query","crates/ev-index","crates/ev-ntfs"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[package]
+name = "tracefs-disk"
+version = "2.2.0"
+edition = "2021"
+
+[dependencies]
+ev-core = { path = "crates/ev-core" }
+ev-index = { path = "crates/ev-index" }
+ev-query = { path = "crates/ev-query" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -1,0 +1,291 @@
+{
+  "2.2.0": {
+    "webp": 1,
+    "jpg": 4097,
+    "webp_preview": false,
+    "queries": [
+      {
+        "text": "找一张后缀是webp的蓝色图片",
+        "total": 4097,
+        "considered": 4096,
+        "first": "recent-3752.jpg",
+        "extensions": {
+          ".jpg": 100
+        }
+      },
+      {
+        "text": "蓝色 .WEBP",
+        "total": 4097,
+        "considered": 4096,
+        "first": "recent-3752.jpg",
+        "extensions": {
+          ".jpg": 100
+        }
+      },
+      {
+        "text": "ext:webp",
+        "total": 4097,
+        "considered": 4096,
+        "first": "recent-3752.jpg",
+        "extensions": {
+          ".jpg": 100
+        }
+      },
+      {
+        "text": "只看PNG",
+        "total": 4097,
+        "considered": 4096,
+        "first": "recent-3752.jpg",
+        "extensions": {
+          ".jpg": 100
+        }
+      }
+    ]
+  },
+  "2.2.1": {
+    "webp": 1,
+    "jpg": 4097,
+    "webp_preview": true,
+    "queries": [
+      {
+        "text": "找一张后缀是webp的蓝色图片",
+        "total": 1,
+        "considered": 1,
+        "first": "old.WEBP",
+        "extensions": {
+          ".webp": 1
+        }
+      },
+      {
+        "text": "蓝色 .WEBP",
+        "total": 1,
+        "considered": 1,
+        "first": "old.WEBP",
+        "extensions": {
+          ".webp": 1
+        }
+      },
+      {
+        "text": "ext:webp",
+        "total": 1,
+        "considered": 1,
+        "first": "old.WEBP",
+        "extensions": {
+          ".webp": 1
+        }
+      },
+      {
+        "text": "只看PNG",
+        "total": 0,
+        "considered": 0,
+        "first": null,
+        "extensions": {}
+      }
+    ]
+  },
+  "self_test": {
+    "ok": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": false
+  },
+  "self_test_ai": {
+    "ok": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": true,
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    }
+  },
+  "archive_ai": {
+    "indexed": 2,
+    "repeat_new": 0,
+    "webp": [
+      "curve.WEBP"
+    ],
+    "jpg": [
+      "curve.jpg"
+    ],
+    "gif": [],
+    "caption": "这幅图片展示了一幅简单的图表，其中一条蓝色线条在白色背景上下降。图表类型是折线图，蓝色线条代表数据点，显示了下降趋势。线条从左上角开始，随着向右移动而下降，表明数据点在该图表中所代表的范围内减少。"
+  },
+  "layout_experiment": {
+    "queries": 8,
+    "negative_paths": 3,
+    "out_of_range": 2,
+    "trials_per_query": 7,
+    "results": {
+      "same": {
+        "ranks": {
+          "数值积分": 1,
+          "聚类分析": 1,
+          "时域采样": 1,
+          "蚁群搜索": null,
+          "温度拟合": null,
+          "矩阵分解": null,
+          "图像去噪": null,
+          "路径规划": null
+        },
+        "wrong": [],
+        "ms": [
+          40.5371,
+          49.201,
+          43.3155,
+          43.6023,
+          41.6331,
+          47.1865,
+          40.4426,
+          23.1254,
+          46.3683,
+          43.0946,
+          44.7937,
+          42.2952,
+          44.4318,
+          38.694,
+          39.1431,
+          39.4286,
+          45.2219,
+          38.8926,
+          47.5273,
+          44.1712,
+          44.4412,
+          44.6887,
+          41.4006,
+          38.6862,
+          40.724,
+          30.5761,
+          38.9038,
+          39.4167,
+          44.4168,
+          35.4843,
+          39.6318,
+          39.2698,
+          36.3778,
+          43.0149,
+          39.8511,
+          43.3794,
+          44.7145,
+          39.5929,
+          39.2674,
+          43.4622,
+          48.5068,
+          47.2344,
+          45.2624,
+          45.0687,
+          46.6383,
+          43.739,
+          44.7216,
+          37.0716,
+          43.8333,
+          40.1658,
+          45.967,
+          41.1666,
+          41.8271,
+          47.7833,
+          45.7445,
+          42.2811
+        ],
+        "paths": 3,
+        "median_ms": 43.055,
+        "hits3": 3
+      },
+      "parent": {
+        "ranks": {
+          "数值积分": 1,
+          "聚类分析": 1,
+          "时域采样": 1,
+          "蚁群搜索": 1,
+          "温度拟合": 1,
+          "矩阵分解": 1,
+          "图像去噪": 1,
+          "路径规划": null
+        },
+        "wrong": [],
+        "ms": [
+          178.5571,
+          188.4389,
+          198.4475,
+          202.5531,
+          198.0234,
+          190.2902,
+          203.6596,
+          185.7142,
+          158.3456,
+          207.3814,
+          189.6342,
+          194.5765,
+          201.5293,
+          183.0848,
+          189.7909,
+          197.8465,
+          181.9991,
+          185.3253,
+          188.3973,
+          182.6218,
+          207.9931,
+          172.4327,
+          185.4387,
+          177.7215,
+          185.707,
+          168.4469,
+          202.5541,
+          188.9024,
+          185.3269,
+          185.9443,
+          187.4092,
+          186.6703,
+          183.7926,
+          195.988,
+          193.867,
+          189.6666,
+          178.5402,
+          172.0268,
+          136.6167,
+          187.8355,
+          192.0196,
+          187.4293,
+          198.8055,
+          169.7371,
+          197.2602,
+          200.4137,
+          181.9825,
+          168.6511,
+          181.0937,
+          179.081,
+          146.7611,
+          170.2642,
+          182.6654,
+          211.7331,
+          189.0329,
+          189.3626
+        ],
+        "paths": 9,
+        "median_ms": 187.419,
+        "hits3": 7
+      }
+    }
+  },
+  "binary_sha256": "4f27bd96696262b2f1bdea860528bedc660c4cf89e94225ffc5ed8d1a10ab817",
+  "python_unittest": 84,
+  "rust_library_tests": 38
+}

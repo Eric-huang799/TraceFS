@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data: 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>TraceFS</title>
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="semantic.css">
+<link rel="stylesheet" href="disk.css">
+<link rel="stylesheet" href="visual.css">
+<script src="icons.js" defer></script><script src="studio.js" defer></script>
+<script src="semantic.js" defer></script>
+<script src="visual.js" defer></script>
+<script src="disk.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <div id="scrim"></div>
+  <aside id="sidebar">
+    <header class="brand draggable"><div class="logo"><b></b><b></b><b></b></div>TraceFS<button id="hideNav" title="收起侧栏" data-i="sidebar"></button></header>
+    <nav id="navigation"></nav>
+    <div class="libraryDock">
+      <button id="library" aria-haspopup="true"><span id="boxIcon"></span><span><strong id="libraryName">归档库</strong><small id="librarySub">正在加载</small></span><i data-i="chevrons"></i></button>
+    </div>
+  </aside>
+  <header id="title" class="draggable">
+    <button id="showNav" title="展开侧栏" data-i="sidebar"></button>
+    <h1 id="scopeTitle">全部文件</h1>
+    <span class="spacer"></span>
+    <button class="primary" id="visualSearch" title="用文字或参考图片搜索视觉库"><i data-i="scan"></i>视觉搜图</button>
+    <button class="secondary" id="describe"><svg class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14q7-1.5 8-9 1 7.5 8 9-7 1-8 8-1-7-8-8ZM18.5 2v6M15.5 5h6"/></svg>按描述找图</button>
+    <button class="action" id="create"><i data-i="plus"></i>新建快照</button>
+    <div id="window"><button data-native="minimize" title="最小化" data-i="minimize"></button><button data-native="maximize" title="最大化或还原" data-i="max"></button><button data-native="close" title="关闭" data-i="close"></button></div>
+  </header>
+  <main>
+    <div class="tools">
+      <div class="search"><i data-i="search"></i><input id="query" spellcheck="false" placeholder="搜索文件名或 SHA-256" autocomplete="off" aria-label="搜索文件名、筛选条件或 SHA-256"><kbd id="key">Ctrl F</kbd><button id="clearQuery" title="清除" data-i="clear" hidden></button></div>
+      <button id="choose" class="secondary" title="选择一个副本，按内容反查 · Ctrl O"><i data-i="scan"></i>文件反查</button>
+      <button id="options" class="quiet" title="显示选项" data-i="sliders"></button>
+    </div>
+    <div id="columns" class="line"></div>
+    <section id="list" tabindex="0" role="listbox" aria-label="文件版本"></section>
+    <footer><span id="total"></span><div class="spacer"></div><div id="pages"><button id="prev" title="上一页" data-i="left"></button><span id="page"></span><button id="next" title="下一页" data-i="right"></button></div><button id="refresh" title="刷新归档库" data-i="refresh"></button></footer>
+  </main>
+  <section id="inspector" aria-label="文件预览"><div id="detail"></div><div id="restoreBar" hidden><button id="recover" class="primary"><i data-i="restore"></i>恢复…</button></div></section>
+</div>
+<div id="menu" hidden></div><div id="toast" role="status" hidden></div>
+<div id="drop" hidden><div><i data-i="scan"></i><b>松开后按内容反查</b><span>一次选择一个文件</span></div></div>
+<dialog id="sheet"></dialog>
+</body></html>
