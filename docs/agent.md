@@ -1,74 +1,26 @@
-# 让 Agent 调用 TraceFS
+# 用 Agent 搜索 TraceFS
 
-使用支持 MCP 标准输入输出（stdio）的客户端。客户端按需启动 `TraceFS-Agent.exe`，桌面窗口可以关闭。程序不监听网络端口，不注册系统服务，也不会自动更改任何客户端的配置。
+把[首页的安装提示词](../README.md#让-agent-使用-tracefs)发给能运行本机命令的 Agent，再告诉它你允许搜索的文件夹。安装步骤由 Agent 完成。已有桌面程序可以保持关闭。
 
-## 先从一个文件夹开始
+## 能问什么
 
-解压 Windows 便携包。若客户端使用 `mcpServers` 格式，可将以下条目合并到现有配置。将程序和搜索目录改成实际的本机绝对路径。只使用其中需要的参数。
-
-```json
-{
-  "mcpServers": {
-    "tracefs": {
-      "command": "C:\\Tools\\TraceFS\\TraceFS-Agent.exe",
-      "args": ["--folder", "D:\\Projects"]
-    }
-  }
-}
-```
-
-重新连接该服务，确认工具列表出现 `tracefs_find_files`。可以让 Agent 在指定目录找出文件名包含 report 的 WebP 文件。若客户端逐项填写，传输方式选 stdio，命令填程序路径，每个参数单独一项。
-
-## 启用搜图和运行追溯
-
-下列配置启用全部四个工具。也可下载 [JSON 配置模板](agent.example.json)。至少留一组参数，未使用的参数和路径请成对删除。
-
-```json
-{
-  "mcpServers": {
-    "tracefs": {
-      "command": "C:\\Tools\\TraceFS\\TraceFS-Agent.exe",
-      "args": [
-        "--folder",
-        "D:\\Projects",
-        "--gallery",
-        "D:\\Pictures",
-        "--repo",
-        "D:\\Archive\\.tracefs"
-      ]
-    }
-  }
-}
-```
-
-| 启动参数 | 注册工具 | 作用 |
+| 可以这样问 | 所需范围 | 使用的工具 |
 | --- | --- | --- |
-| `--folder` | `tracefs_find_files` | 在指定目录及子目录按文件名和属性查询，返回相对路径、大小、修改时间 |
-| `--gallery` | `tracefs_search_images` | 在已建索引的图库内按描述、参考图或两者查询，返回相对路径、相似度和索引中的 SHA-256 |
-| `--repo` | `tracefs_search_archive` | 用 `ext:`、`snap:`、`env:` 等条件查找已归档的版本，`latest` 可限制为最新快照 |
-| `--repo` | `tracefs_trace_output` | 根据完整 SHA-256 列出相同内容的版本和已记录的成功运行，包括脚本、输入和配置的关联信息 |
+| 找出文件名带 report 的 WebP 文件，排除 backup | 指定文件夹 | `files` |
+| 找一张蓝色曲线先降后升的图，只看 WebP | 已建索引的图库 | `images` |
+| 用图库里的「报告/封面.png」找相似图 | 已建索引的图库 | `images` |
+| 找出各环境最新快照里的 loss.png | 归档库 | `archive` |
+| 这张图由哪次实验生成，当时用了哪些脚本和数据 | 图像的 SHA-256 与归档库 | `trace` |
 
-`--gallery` 必须与同一 Windows 用户在「视觉搜图」中建库的文件夹一致。请先完成[本地推理配置](local-ai.md)和建库。图库变动后在桌面版更新索引。`--repo` 直接指向包含 `catalog.sqlite3` 的目录。若设置错误，服务会拒绝启动或在查询时提示检查配置。
+Skill 通过本机 Python 直接导入 TraceFS 核心。文件搜索在指定目录中按需读取文件名及属性，使用 TraceFS 的查询语法。归档查询关联本地 SQLite 记录。视觉搜索复用桌面版的向量索引，原图留在原处。无需安装独立的接口程序或常驻服务。
 
-## 从画面追溯到脚本
+搜索只按文件内容摘要关联运行。图像相似度用来筛选候选。不同版本可以同名，多次运行也可能生成完全相同的文件。
 
-1. 用 `tracefs_search_images` 查询 `{"query":"蓝色折线 ext:webp"}`。也可传 `{"reference":"charts/curve.webp"}`，参考图路径相对于授权图库。模型首次加载可能较慢。
-2. 取候选的 `sha256`，原样作为 `tracefs_trace_output` 的 `sha256` 参数。查看 `kind` 为 `version` 的版本和 `run` 的运行。没有记录时，不能根据相似度推断作者或来源。
-3. 若 `next_offset` 非空，将其作为下次请求的 `offset`，保留其他参数。图片查询每页最多 12 条，其他查询接受 `limit`（1–50）。文件搜索返回 `complete: false` 时目录仍在扫描，可稍后重试。
+## 安装与隐私
 
-## 数据范围
+- 需要 Windows 本机 Python 3.12。文件名检索、归档和追溯使用标准库。搜图另需按[本地推理说明](local-ai.md)准备模型与依赖，在桌面版为所选文件夹建立索引。
+- 便携版用户可由 Agent 下载 [v1.1.0 的源码包](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.0/TraceFS-1.1.0-source.zip)。安装脚本核对 SHA-256 后只缓存 Python 核心和模型配置，无需下载第二份模型。
+- 只授权需要的目录。工具返回相对路径、摘要、相似度或运行元数据。Agent 可能将这些结果发送给它使用的模型，请按数据敏感程度选择范围。这些范围约束 TraceFS 工具本身，客户端原有的系统权限由客户端管理。
+- 要停用时，告诉 Agent「断开这份 TraceFS Skill 的目录授权，保留桌面图库和归档」。断开不会清除历史对话中已有的结果。
 
-工具只提供查询，不提供写文件、恢复、删除、执行代码或任意读取文件正文的操作。搜索结果包含文件名、相对路径和关联元数据，视觉结果不返回原图。客户端可能将这些信息发给它使用的模型，请只授权允许共享的目录，并将文件名和记录内容视为数据。停止客户端中的服务即可断开连接。
-
-## 从源码启动
-
-从项目根目录用 Python 3.12 运行。文件搜索需要先按[构建说明](../disk-rs/README.md)准备 `runtime\tracefs-disk.exe`。
-
-```powershell
-python -m pip install -r requirements-agent.txt
-python -B -m tracefs.mcp_server --folder D:\Projects
-```
-
-服务会等待客户端的标准输入。查看版本可用 `TraceFS-Agent.exe --version`。源码联调可运行 `python -B -m tests.mcp_live`，加上 `--visual` 可检查本机视觉模型。具体检查见[验证记录](verification.md)。
-
-TraceFS-Agent 使用 [MCP Python SDK 1.26.0](https://github.com/modelcontextprotocol/python-sdk/tree/v1.26.0)（MIT）。SDK 许可文本已随 Agent 程序打包。
+[Skill 入口](../skills/tracefs/SKILL.md) · [安装、验证与撤销](../skills/tracefs/references/setup.md) · [联调测试](../tests/skill_live.py)

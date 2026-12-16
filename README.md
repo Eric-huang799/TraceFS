@@ -2,7 +2,19 @@
 
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
-[下载 Windows x64 便携版 v1.1.0](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.0/TraceFS-1.1.0-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.0) · [接入第三方 Agent](docs/agent.md)
+[下载 Windows x64 便携版 v1.1.0](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.0/TraceFS-1.1.0-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.0) · [复制 Agent 安装提示词](#让-agent-使用-tracefs)
+
+## 让 Agent 使用 TraceFS
+
+复制下面这段话发给本机 Agent。支持 Agent Skills 和本地命令的客户端可以自行安装。需要 Windows 和 Python 3.12。
+
+```text
+请从 https://github.com/Eric-huang799/TraceFS 安装 skills/tracefs，按该目录的 references/setup.md 直接连接 Python 核心。只使用我授权的目录，缺少路径时先问我。安装后实际查询一次，告诉我哪些功能可用。
+```
+
+可以在末尾加一句「只允许搜索 D:\项目\图表」。安装后直接说「帮我找文件名带 report 的 WebP 图片」。已有视觉索引时还可以说「找一张海边日落的照片，只查 WebP」。如果也授权了归档库，可以继续问「哪份脚本生成了这张图？」。
+
+[查看 Skill](skills/tracefs/SKILL.md) · [接入与权限](docs/agent.md) · [给 Agent 的安装步骤](skills/tracefs/references/setup.md)
 
 ![TraceFS 主窗口，左侧切换全磁盘和归档库，顶部可打开视觉搜图](docs/images/home.png)
 
@@ -37,12 +49,6 @@
 即使图片改过名，内容不变的副本仍能通过 SHA-256 找回关联记录。相似画面只提供候选，同一份内容也可能来自多次运行。选定版本后可核对证据，预检通过后恢复到新目录。仅有摘要时无法重建原文件。
 
 「按描述找图」检索归档快照，和「按线索找图」的可选模型细排共用三份 GGUF 权重，详见[本地推理说明](docs/local-ai.md)。
-
-## 作为 Agent 工具
-
-将便携包中的 `TraceFS-Agent.exe` 注册为本地 MCP 标准输入输出服务。按需指定文件夹、已建索引的图库和归档库。Agent 可以找文件、按画面搜图、查询归档、按 SHA-256 追溯输出。仅配置文件夹时只提供文件搜索。
-
-[接入步骤与调用示例](docs/agent.md) · [JSON 配置模板](docs/agent.example.json)
 
 ## 源码与验证
 

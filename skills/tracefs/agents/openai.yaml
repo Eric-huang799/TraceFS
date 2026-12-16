@@ -1,0 +1,4 @@
+interface:
+  display_name: "TraceFS 本地搜索"
+  short_description: "按文件名、画面描述或参考图搜索本地文件，追溯实验输出与脚本"
+  default_prompt: "使用 $tracefs 在已授权的图库里找蓝色折线图，只查 WebP，有归档记录时再查生成脚本。"

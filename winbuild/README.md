@@ -32,17 +32,9 @@ python -B -m winbuild.compile_ui
 
 Pillow 11.3.0 亦用于 WebP 首帧解码和 PNG 编码，构建环境应支持 WebP。打包自检包含同名的 WebP 和 JPG，核对自动识别、下拉筛选、缩略图和空结果。加上 `--ai` 时还会验证 WebP 实际模型推理。
 
-### 可选的 Agent 程序
+### Agent Skill
 
-使用独立的 Python 3.12 环境构建。需要同一份 `runtime\tracefs-disk.exe`。
-
-```powershell
-python -m venv work\agent-env
-& .\work\agent-env\Scripts\python.exe -m pip install PyInstaller==6.18.0 -r requirements-agent.txt
-& .\work\agent-env\Scripts\python.exe -B -m winbuild.agent
-```
-
-输出为 `work\studio\TraceFS-Agent.exe`。桌面程序、Agent、Windows 文件属性和 MCP 握手使用 `tracefs/version.py` 中的版本。使用方式见 [Agent 接入](../docs/agent.md)。
+[TraceFS Skill](../skills/tracefs/SKILL.md) 直接调用 Python 核心，无需额外编译。安装和只读权限见 [Agent 接入](../docs/agent.md)。
 
 ## 复查
 
