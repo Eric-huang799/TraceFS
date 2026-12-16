@@ -15,7 +15,7 @@
 | [Cursor](https://cursor.com/docs/context/skills) | `~/.cursor/skills/tracefs/` |
 | 其他 Agent | 按当前客户端的 Agent Skills 规范放置，或保留独立目录按需调用脚本 |
 
-只安装到用户选择的客户端。已存在同名 Skill 时检查来源和本地改动，内容一致则复用，有冲突先确认。安装目录下应直接有 `SKILL.md`、`agents/openai.yaml`、`scripts/run.py`、`scripts/connection.py` 和本说明。不要只复制入口文件。
+只安装到用户选择的客户端。已存在同名 Skill 时检查来源和本地改动，内容一致则复用，有冲突先确认。安装目录下应直接有 `SKILL.md`、`agents/openai.yaml`、完整的 `scripts/` 和本说明。脚本包括 `run.py`、`connection.py`、`file_index.py`、`desktop_index.py`。在同一位置升级可保留原授权。
 
 ## 2. 确认范围
 
@@ -46,7 +46,7 @@ python -I -S -B -X utf8 $tool status
 
 `status` 仅列出授权的工具和核心版本。用已获授权的工具至少执行一次真实查询。只展示检查结论，不粘贴无关的文件名。可按实际范围选择以下检查。
 
-- `files` 或 `archive` 查询一个随机文件名，设 `--limit 1`，成功返回 `items`、`total` 即可，零条命中也正常。
+- `files` 或 `archive` 查询一个随机文件名，设 `--limit 1`，成功返回 `items`、`total` 即可，零条命中也正常。首次文件检索要建立索引，大目录请留出时间。平时 `files` 默认最多返回 50 条，翻页沿用原查询与返回的偏移量。
 - `trace` 可用 64 个零组成的摘要做只读检查，或使用用户选定的归档摘要。
 - `images` 运行一次有画面描述的查询，核对返回的结构和后缀。仅安装成功、索引为空或模型加载失败时，不宣称视觉搜索已通过。
 
@@ -54,4 +54,4 @@ python -I -S -B -X utf8 $tool status
 
 ## 撤销
 
-用户要求断开时，在删除 Skill 目录之前调用 `python -I -S -B -X utf8 $tool disconnect`。这会移除本次安装的目录授权，保留桌面数据和核心缓存。只有用户明确要求卸载时才移除相应的 Skill 目录。授权配置位于当前 Windows 用户的 `%LOCALAPPDATA%\TraceFS\skills`，按安装路径区分。移动 Skill 后需重新连接。
+用户要求断开时，在删除 Skill 目录之前调用 `python -I -S -B -X utf8 $tool disconnect`。这会移除本次安装的目录授权和文件名索引，保留桌面数据和核心缓存。只有用户明确要求卸载时才移除相应的 Skill 目录。授权配置和未加密的文件名索引位于当前 Windows 用户的 `%LOCALAPPDATA%\TraceFS\skills`，按安装路径区分。移动 Skill 后需重新连接。

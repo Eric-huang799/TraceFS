@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import stat
 import sys
 import zipfile
 
@@ -14,70 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connection
 
 
-def files(scope, query, limit, offset):
-    """Use TraceFS's query compiler on bounded, in-memory batches of local metadata."""
-    from tracefs import search
-    from tracefs.agent import directory, page
-    root = directory(scope.folder)
-    for token in search.TOKEN.findall(query):
-        field, sep, _ = token.removeprefix("!").replace('"', "").partition(":")
-        if sep and field.casefold() not in ("file", "path", "ext"):
-            raise ValueError("文件查询支持 file:、path: 和 ext:，快照或运行请使用 archive")
-    clauses, params = search.filters(query)
-    sql = "SELECT v.path,v.size,v.mtime FROM entries v CROSS JOIN (SELECT '' AS root) s"
-    if clauses:
-        sql += " WHERE " + " AND ".join(clauses)
-    sql += " ORDER BY v.rowid"
-    matches, total, skipped = [], 0, 0
-    todo = [root]
-    ignore = 0x400 | 0x1000 | 0x40000 | 0x400000  # reparse / offline / recall on access
-    with closing(sqlite3.connect(":memory:")) as db:
-        db.create_function("fold_path", 1, str.casefold)
-        db.execute("CREATE TABLE entries(path,name_key,extension,size,mtime)")
-
-        def consume(batch):
-            nonlocal total
-            db.executemany("INSERT INTO entries VALUES(?,?,?,?,?)", batch)
-            for path, size, mtime in db.execute(sql, params):
-                if offset <= total < offset + limit:
-                    matches.append(dict(path=path, size=size, mtime=mtime, folder=False))
-                total += 1
-            db.execute("DELETE FROM entries")
-            batch.clear()
-
-        batch = []
-        while todo:
-            current = todo.pop()
-            try:
-                if current.lstat().st_file_attributes & ignore:
-                    skipped += 1
-                    continue
-                with os.scandir(current) as entries:
-                    children = sorted(entries, key=lambda e: e.name)
-            except OSError:
-                skipped += 1
-                continue
-            for entry in children:
-                if entry.name.casefold() == ".tracefs":
-                    continue
-                try:
-                    info = entry.stat(follow_symlinks=False)
-                except OSError:
-                    skipped += 1
-                    continue
-                if info.st_file_attributes & ignore:
-                    skipped += 1
-                    continue
-                path = Path(entry.path)
-                if stat.S_ISDIR(info.st_mode):
-                    todo.append(path)
-                elif stat.S_ISREG(info.st_mode):
-                    batch.append((path.relative_to(root).as_posix(), entry.name.casefold(),
-                                  path.suffix[1:].casefold(), info.st_size, int(info.st_mtime)))
-                    if len(batch) == 512:
-                        consume(batch)
-        consume(batch)
-    return dict(page(matches, total, offset), complete=not skipped, skipped=skipped)
+def files(scope, query, limit, offset, refresh=False):
+    from file_index import search_files
+    return search_files(scope, query, limit, offset, refresh)
 
 
 def command():
@@ -97,7 +35,9 @@ def command():
             cmd.add_argument("--reference", default="")
         else:
             cmd.add_argument("query", metavar="SHA256" if name == "trace" else "QUERY")
-            cmd.add_argument("--limit", type=int, default=12)
+            cmd.add_argument("--limit", type=int, default=50 if name == "files" else 12)
+        if name == "files":
+            cmd.add_argument("--refresh", action="store_true", help="Rebuild the authorized file index")
         if name == "archive":
             cmd.add_argument("--latest", action="store_true")
     return parser.parse_args()
@@ -108,6 +48,7 @@ def main(args):
         raise ValueError("需要 Windows 本机 Python 3.12 或更高版本")
     if args.action == "disconnect":
         connection.CONFIG.unlink(missing_ok=True)
+        connection.clear_file_index()
         return {"connected": False}
     cfg = connection.configure(args) if args.action == "setup" else connection.settings()
     if cfg.get("models"):
@@ -129,12 +70,12 @@ def main(args):
     key = available[args.action]
     with closing(AgentScope(**{key: cfg[key]})) as scope:
         if args.action == "files":
-            return files(scope, args.query, args.limit, args.offset)
+            return files(scope, args.query, limit=args.limit, offset=args.offset, refresh=args.refresh)
         if args.action == "images":
-            return scope.images(args.query, args.reference, args.offset)
+            return scope.images(args.query, args.reference, offset=args.offset)
         if args.action == "archive":
-            return scope.archive(args.query, args.latest, args.offset, args.limit)
-        return scope.origins(args.query, args.limit, args.offset)
+            return scope.archive(args.query, args.latest, offset=args.offset, limit=args.limit)
+        return scope.origins(args.query, offset=args.offset, limit=args.limit)
 
 
 if __name__ == "__main__":

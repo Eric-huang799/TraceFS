@@ -90,6 +90,17 @@ def check(args, temp):
     original = next(item for item in match["items"] if item["label"] == "V1")
     trace = run("trace", original["sha256"])
     assert (trace["successful_runs"], trace["versions"]) == (2, 2)
+    assert (trace["total"], trace["offset"], trace["next_offset"]) == (4, 0, None)
+    assert [r["kind"] for r in trace["items"]] == ["version", "version", "run", "run"]
+    assert [r["label"] for r in trace["items"][:2]] == ["V1", "W1"]
+    assert [r["run"] for r in trace["items"][2:]] == ["L07", "W02"]
+    first = run("trace", original["sha256"], "--limit", "3")
+    assert first["offset"] == 0 and first["next_offset"] == 3
+    tail = run("trace", original["sha256"], "--offset", "3", "--limit", "2")
+    assert tail["offset"] == 3 and tail["next_offset"] is None
+    assert first["items"] + tail["items"] == trace["items"]
+    end = run("trace", original["sha256"], "--offset", "4", "--limit", "1")
+    assert end["total"] == 4 and not end["items"] and end["next_offset"] is None
     run("trace", "bad", ok=False)
     if args.visual:
         run("images", "--reference", "../outside.png", ok=False)
@@ -97,7 +108,7 @@ def check(args, temp):
         assert hit["total"] == 1 and hit["items"][0]["path"] == "formats/curve.WEBP"
         ref = run("images", "--reference", "V1/loss.png")
         assert ref["items"][0]["sha256"] == original["sha256"]
-        assert run("trace", ref["items"][0]["sha256"])["successful_runs"] == 2
+        assert run("trace", ref["items"][0]["sha256"]) == trace
     assert sha(catalog) == snapshot
     run("setup", "--repo", repo, "--replace")
     run("files", "ext:webp", ok=False)

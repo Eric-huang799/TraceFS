@@ -15,6 +15,20 @@ HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "
 STATE = HOME / "skills" / IDENTITY
 CONFIG = STATE / "scopes.json"
 CACHE = STATE / ("core-" + CORE_SHA[:12])
+FILE_INDEX = STATE / "files-v1.sqlite3"
+
+
+def index_paths():
+    paths = [Path(str(FILE_INDEX) + suffix) for suffix in ("", "-journal", "-shm", "-wal")]
+    for p in (STATE, *STATE.parents, *paths):
+        if p.is_symlink() or p.is_junction():
+            raise ValueError("索引路径经过链接，请检查 TraceFS 配置目录")
+    return paths
+
+
+def clear_file_index():
+    for path in index_paths():
+        path.unlink(missing_ok=True)
 
 
 def digest(files):
@@ -118,6 +132,7 @@ def configure(args):
             return cfg
         if not args.replace:
             raise ValueError("已有授权。请先确认全部新范围，再显式使用 --replace 替换")
+    clear_file_index()
     with tempfile.NamedTemporaryFile(dir=STATE, mode="w", encoding="utf-8", delete=False) as f:
         json.dump(cfg, f, ensure_ascii=False)
     Path(f.name).replace(CONFIG)
