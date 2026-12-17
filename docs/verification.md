@@ -4,7 +4,7 @@ Windows 11 x64，Python 3.12，NVIDIA GeForce RTX 5080 Laptop GPU。应用程序
 
 | 检查 | 结果 |
 | --- | --- |
-| `python -B -m unittest discover -v` | 181 项核心测试通过（另有 9 项 Skill 测试，合计 190 项），包括空库启动、只读查询、路径限制、视觉环境验证与安装、验证缓存过期/包文件指纹/失败候选回退、启动前验证门禁、模型分阶段加载、归档恢复（含后台预检/取消与文件刷盘）、快照删除/重命名/清理、取消后的部分结果与对象回收、重命名默认库锁、整盘扫描容错与仅按查询进度判断卡死、强杀快照后的回滚与垃圾回收、维护锁、后台任务取消、WAL 并发读、WSL 流取消、对象刷盘顺序、MCP 提示词/多授权位置选择、异常脱敏、MCP 超时策略和模型组装清理 |
+| `python -B -m unittest discover -v` | 183 项核心测试通过（另有 9 项 Skill 测试，合计 192 项），包括空库启动、只读查询、路径限制、视觉环境验证与安装、验证缓存过期/包文件指纹/失败候选回退、启动前验证门禁、模型分阶段加载、归档恢复（含后台预检/取消与文件刷盘）、快照删除/重命名/清理、取消后的部分结果与对象回收、重命名默认库锁、整盘扫描容错与仅按查询进度判断卡死、强杀快照后的回滚与垃圾回收、维护锁、后台任务取消、WAL 并发读、WSL 流取消、对象刷盘顺序、MCP 提示词/多授权位置选择、异常脱敏、MCP 超时策略、CLI 信号取消和归档查询内部超时 |
 | `TraceFS.exe --self-test` | 通过，覆盖版本号、预览返回、全盘搜索、后缀过滤、反查与恢复、MCP 开关默认关闭与提示词生成/关闭 |
 | `TraceFS.exe --self-test --ai --visual` | 通过，实测视觉环境后台验证、文字、参考图、组合查询、WebP 筛选、归档模型和释放模型 |
 | 第二页返回 | Edge 使用模拟的多页结果，验证视觉搜图和线索搜索返回后仍在第二页，保留滚动位置与筛选，不重复请求 |
@@ -24,4 +24,4 @@ python -B -m tests.live_wsl
 python -B -m tests.mcp_live --exe .\work\studio\TraceFS-Agent.exe --visual
 ```
 
-`skill_live` 需要本机 Skill 安装/源码，`live_wsl` 需要可用的 WSL 发行版（可用 `TRACEFS_DISTRO` 指定），`mcp_live` 需要 Agent EXE 和可选视觉环境；它们未计入上面的 190 项。本次本地复审中 `tests.skill_live --core .` 通过，`tests.mcp_live --visual` 10 项通过；`python -B -m unittest -v tests.live_wsl` 在 Windows 11 + Ubuntu-24.04 上通过（1 项，约 10 秒）。Rust 引擎另有 1 项进度单元测试（`cargo test --bin tracefs-disk`）通过。
+`skill_live` 需要本机 Skill 安装/源码，`live_wsl` 需要可用的 WSL 发行版（可用 `TRACEFS_DISTRO` 指定），`mcp_live` 需要 Agent EXE 和可选视觉环境；它们未计入上面的 192 项。本次本地复审中 `tests.skill_live --core .` 通过，`tests.mcp_live --visual` 10 项通过；`python -B -m unittest -v tests.live_wsl` 在 Windows 11 + Ubuntu-24.04 上通过（1 项，约 10 秒）。Rust 引擎另有 1 项进度单元测试（`cargo test --bin tracefs-disk`）通过。

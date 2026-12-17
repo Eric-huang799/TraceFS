@@ -1,10 +1,14 @@
 """Regression coverage for fresh profiles, approved scopes and offline result paging."""
 import hashlib
+import io
+import json
+import signal
 import sqlite3
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -134,3 +138,42 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn(str(self.tmp),str(origin))
         with self.assertRaises(ValueError):
             scope.origins("short",0,12)
+
+    def test_cli_signal_handler_sets_cancel_event_and_keeps_partial_result(self):
+        from tracefs import cli
+        from tracefs.ops import OperationCancelled
+
+        class Args:
+            cmd = "gc"
+            json = True
+
+        parser = Mock()
+        parser.parse_args.return_value = Args()
+        installed = {}
+
+        def fake_signal(_which, handler):
+            if callable(handler):
+                installed["handler"] = handler
+            return signal.SIG_DFL
+
+        with patch.object(cli, "parser", return_value=parser), \
+                patch.object(cli, "execute",
+                             side_effect=OperationCancelled({"removed": 2})) as execute, \
+                patch.object(cli.signal, "signal", side_effect=fake_signal), \
+                redirect_stdout(io.StringIO()) as out:
+            code = cli.main()
+        data = json.loads(out.getvalue())
+        self.assertEqual(code, 1)
+        self.assertEqual((data["removed"], data["cancelled"]), (2, True))
+        cancel = execute.call_args.kwargs["cancel"]
+        installed["handler"](signal.SIGINT, None)
+        self.assertTrue(cancel.is_set())
+
+    def test_agent_query_has_an_internal_timeout(self):
+        repo = prepare(self.tmp/"library",generate(self.tmp))
+        scope = AgentScope(repo=repo)
+        self.addCleanup(scope.close)
+        with self.assertRaises(sqlite3.OperationalError):
+            with scope.catalog(query_timeout=0.01) as db:
+                db.execute("WITH RECURSIVE c(x) AS (VALUES(0) UNION ALL "
+                           "SELECT x+1 FROM c LIMIT 1000000) SELECT count(*) FROM c").fetchone()
