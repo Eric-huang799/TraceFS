@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import tempfile
 
 from .visual_install import program_base
 
@@ -20,6 +21,7 @@ SKILL_CANDIDATES = (
     ".agents/skills/tracefs",
     ".claude/skills/tracefs",
     ".cursor/skills/tracefs",
+    ".codex/skills/tracefs",
 )
 TOOLS = {
     "folder": "tracefs_find_files",
@@ -34,33 +36,92 @@ def skill_identity(skill_dir):
     ).hexdigest()[:24]
 
 
-def shared_state(home):
-    """Find the Skill state directory that owns scopes.json."""
+def _same_path(left, right):
+    if not left or not right:
+        return False
+    return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(str(Path(right).resolve()))
+
+
+def state_choices(home):
+    """List every Skill authorization file that could own this shared scope.
+
+    We deliberately do not use directory mtimes: a write updates mtime and
+    would make the "winner" self-reinforcing.  Installed Skill copies and all
+    existing scopes files are listed instead; unknown cache-only directories
+    are not treated as authorization state.
+    """
     home = Path(home)
     root = home / "skills"
-    if root.is_dir():
-        states = []
-        for target in root.glob("*/scopes.json"):
-            try:
-                states.append((target.stat().st_mtime_ns, target.parent))
-            except OSError:
-                pass
-        if states:
-            return max(states, key=lambda item: item[0])[1]
-        directories = []
-        for target in root.iterdir():
-            if target.is_dir():
-                try:
-                    directories.append((target.stat().st_mtime_ns, target))
-                except OSError:
-                    pass
-        if directories:
-            return max(directories, key=lambda item: item[0])[1]
+    found = {}
+
+    def add(path, label, installed=False):
+        path = Path(path)
+        key = os.path.normcase(str(path.resolve()))
+        if key in found:
+            if label and not found[key]["label"]:
+                found[key]["label"] = label
+            found[key]["installed"] = found[key]["installed"] or installed
+            return
+        found[key] = {
+            "path": str(path),
+            "label": label or f"Skill 状态 {path}",
+            "installed": installed,
+            "scopes_file": str(path / "scopes.json"),
+            "scopes": {},
+        }
+
     for candidate in SKILL_CANDIDATES:
         path = Path.home() / candidate
         if path.is_dir():
-            return root / skill_identity(path)
-    return root / skill_identity(Path.home() / SKILL_CANDIDATES[0])
+            add(root / skill_identity(path), str(path), installed=True)
+    if root.is_dir():
+        for target in sorted(root.glob("*/scopes.json")):
+            add(target.parent, "")
+    toggle = read_toggle(home)
+    saved = toggle.get("skill_state")
+    if saved:
+        saved_path = Path(saved)
+        try:
+            inside = saved_path.resolve().parent == root.resolve()
+        except OSError:
+            inside = False
+        if inside and saved_path.is_dir():
+            add(saved_path, "")
+    if not found:
+        add(root / skill_identity(Path.home() / SKILL_CANDIDATES[0]), "未检测到已安装的 TraceFS Skill")
+    for choice in found.values():
+        choice["scopes"] = read_scopes(choice["path"])
+        choice["exists"] = Path(choice["scopes_file"]).is_file()
+    return list(found.values())
+
+
+def _select_choice(home, choices, skill_state=""):
+    if skill_state:
+        for choice in choices:
+            if _same_path(choice["path"], skill_state):
+                return choice
+        raise ValueError("请选择有效的 Skill 授权位置")
+    toggle = read_toggle(home)
+    saved = toggle.get("skill_state")
+    if saved:
+        for choice in choices:
+            if _same_path(choice["path"], saved):
+                return choice
+    if len(choices) == 1:
+        return choices[0]
+    # Deterministic fallback only; the dialog lists every choice and warning.
+    for choice in choices:
+        if choice["installed"] and choice["scopes"]:
+            return choice
+    for choice in choices:
+        if choice["scopes"]:
+            return choice
+    return choices[0]
+
+
+def shared_state(home):
+    """The default state directory; UI callers should show state_choices()."""
+    return Path(_select_choice(Path(home), state_choices(home))["path"])
 
 
 def read_scopes(state):
@@ -74,24 +135,42 @@ def read_scopes(state):
 def _atomic_json(path, payload):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                          encoding="utf8")
-    temporary.replace(path)
+    with tempfile.NamedTemporaryFile("w", encoding="utf8", dir=path.parent,
+                                     prefix=path.name + ".", suffix=".tmp",
+                                     delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            handle.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        except BaseException:
+            handle.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def write_scopes(state, scopes):
     state = Path(state)
-    payload = read_scopes(state)
+    before = read_scopes(state)
+    payload = dict(before)
     for key in ("folder", "gallery", "repo"):
         value = (scopes.get(key) or "").strip()
         if value:
             payload[key] = value
         else:
             payload.pop(key, None)
+    if payload == before:
+        return payload
     _atomic_json(state / "scopes.json", payload)
     for suffix in ("", "-journal", "-shm", "-wal"):
-        Path(str(state / "files-v1.sqlite3") + suffix).unlink(missing_ok=True)
+        try:
+            Path(str(state / "files-v1.sqlite3") + suffix).unlink(missing_ok=True)
+        except OSError:
+            pass
     return payload
 
 
@@ -129,12 +208,16 @@ MCP 服务信息：
 请先读取你自己的 MCP 配置文件，按你的客户端格式添加名为 tracefs 的服务项；不要改动其它既有服务，不要猜测配置文件位置。如果无法确定配置位置或你的客户端不支持 MCP，请先说明你的客户端和配置位置，再给出需要我手动执行的步骤。
 
 添加后重新连接，确认出现上述授权范围对应的只读工具，并执行一次只读查询验证。只允许查询上述授权范围；不要写文件、恢复、删除、执行代码，也不要把查询结果发送到未授权位置。如果已经存在名为 tracefs 的服务，请先核对命令和参数与本说明一致后再更新。
+
+本提示词只是接入说明，不是访问控制；真正生效的授权范围以启动参数为准。关闭桌面开关不会断开已经接入的客户端，也不会撤销 Skill 的 scopes.json。
 """
 
 
-def status(home):
+def status(home, skill_state=""):
     home = Path(home)
-    state = shared_state(home)
+    choices = state_choices(home)
+    selected = _select_choice(home, choices, skill_state)
+    state = Path(selected["path"])
     scopes = read_scopes(state)
     toggle = read_toggle(home)
     enabled = bool(toggle.get("enabled"))
@@ -153,7 +236,6 @@ def status(home):
             config = ""
     return {
         "enabled": enabled,
-        "skill_state": str(state),
         "scopes_file": str(state / "scopes.json"),
         "scopes": {key: scopes.get(key, "") for key in ("folder", "gallery", "repo")},
         "agent_exe": str(agent_exe()),
@@ -162,19 +244,41 @@ def status(home):
         "prompt": prompt,
         "config": config,
         "written_at": toggle.get("written_at", ""),
+        "skill_state": str(state),
+        "states": [{
+            "path": choice["path"], "label": choice["label"],
+            "installed": choice["installed"], "exists": choice["exists"],
+        } for choice in choices],
+        "multiple": len(choices) > 1,
     }
 
 
-def save(home, *, enabled, folder="", gallery="", repo=""):
+def handle(home, action, **args):
+    """Dispatch the desktop MCP switch actions without involving Session."""
+    if action == "status":
+        return status(home, skill_state=args.get("skill_state", ""))
+    if action == "save":
+        return save(home, enabled=bool(args.get("enabled")),
+                    folder=args.get("folder", ""), gallery=args.get("gallery", ""),
+                    repo=args.get("repo", ""), skill_state=args.get("skill_state", ""))
+    raise ValueError("不支持该 Agent 接入操作")
+
+
+def save(home, *, enabled, folder="", gallery="", repo="", skill_state=""):
     from .agent import AgentScope
     from .visual import VisualSession
 
     home = Path(home)
-    state = shared_state(home)
+    choices = state_choices(home)
+    selected = _select_choice(home, choices, skill_state)
+    state = Path(selected["path"])
     scopes = {key: (value or "").strip() for key, value in
               (("folder", folder), ("gallery", gallery), ("repo", repo))}
     if enabled and not any(scopes.values()):
         raise ValueError("启用 Agent 接入前，至少选择一个授权范围")
+    agent = agent_exe() if enabled else None
+    if agent is not None and not agent.is_file():
+        raise ValueError("找不到 TraceFS-Agent.exe，请确认它和 TraceFS.exe 在同一目录")
     if any(scopes.values()):
         scope = AgentScope(
             folder=scopes["folder"] or None,
@@ -191,9 +295,6 @@ def save(home, *, enabled, folder="", gallery="", repo=""):
     prompt_path = home / PROMPT_NAME
     config_path = home / CONFIG_NAME
     if enabled:
-        agent = agent_exe()
-        if not agent.is_file():
-            raise ValueError("找不到 TraceFS-Agent.exe，请确认它和 TraceFS.exe 在同一目录")
         args = []
         for key in ("folder", "gallery", "repo"):
             if scopes.get(key):
@@ -221,4 +322,4 @@ def save(home, *, enabled, folder="", gallery="", repo=""):
         "config_path": str(config_path) if enabled else "",
         "written_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     })
-    return status(home)
+    return status(home, skill_state=str(state))

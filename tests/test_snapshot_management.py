@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tracefs import catalog, collect, record, store
+from tracefs.maintenance import maintenance
 from tracefs.search import search
 from tracefs.workbench import Session
 
@@ -213,6 +214,12 @@ class InfoAndDeleteTests(SnapshotCase):
         self.assertEqual(report["missing_sample"], [hashlib.sha256(b"X").hexdigest()])
         with catalog.catalog(self.repo) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM versions").fetchone()[0], 1)
+
+    def test_rename_uses_the_database_repository_lock_by_default(self):
+        catalog.snapshot(self.repo, self.src, "S1")
+        with catalog.catalog(self.repo) as db, maintenance(self.repo):
+            with self.assertRaisesRegex(ValueError, "其它整理操作"):
+                catalog.rename_snapshot(db, "S1", "S2")
 
     def test_rename_snapshot_and_reject_duplicate(self):
         write(self.src / "a.txt", b"A")

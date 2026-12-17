@@ -331,7 +331,7 @@ function create(preset={}){
   })()
  };
 }
-async function runTask(kind,title){
+async function runTask(kind,title,onDone){
  mutating=true;
  modal(title||'正在处理',`<p id="taskMessage">正在准备…</p><div id="taskDetail" class="pathList"></div><div class="buttons"><button class="secondary" id="taskCancel">取消</button><button class="secondary" id="taskClose" hidden>关闭</button></div>`);
  if($('#dismiss'))$('#dismiss').hidden=true;
@@ -360,7 +360,11 @@ async function runTask(kind,title){
    $('#taskClose').hidden=false;
    $('#taskClose').textContent='转到后台';
    $('#taskMessage').textContent='取消长时间没有响应；任务仍在后台运行。可以转到后台，稍后重新打开归档库查看结果；完成前不能开始新的整理任务。';
-   $('#taskClose').onclick=()=>{mutating=false;sheet.close();notify('任务仍在后台运行；完成后请重新打开归档库查看')};
+   $('#taskClose').onclick=()=>{
+    mutating=false;sheet.close();
+    notify('任务仍在后台运行；完成后会在本窗口提示');
+    if(onDone)watchBackground(kind,onDone);
+   };
    return null;
   }
   await pause(250);
@@ -378,9 +382,21 @@ async function runTask(kind,title){
  sheet.close();
  return finished;
 }
+async function watchBackground(kind,onDone){
+ while(true){
+  let t;
+  try{t=await call('taskStatus')}catch(e){notify('后台任务状态不可用：'+errorMsg(e));return}
+  if(t&&t.kind===kind&&!t.busy){
+   if(t.error){notify('后台任务失败：'+t.error);return}
+   try{await onDone(t)}catch(e){notify('后台任务完成，但界面刷新失败：'+errorMsg(e))}
+   return;
+  }
+  await pause(1500);
+ }
+}
 async function watchTask(kind,ctx){
  const titles={create:'创建快照',delete:'删除快照',gc:'清理归档库'};
- const finished=await runTask(kind,titles[kind]||'正在处理');
+ const finished=await runTask(kind,titles[kind]||'正在处理',t=>finishTask(kind,ctx,t));
  if(!finished)return;
  await finishTask(kind,ctx,finished);
 }
@@ -388,13 +404,13 @@ async function finishTask(kind,ctx,t){
  const result=t.result||{};
  try{
   if(kind==='create'){
-   if(t.cancelled||!t.result){notify('已取消创建快照；已写入的归档对象可在「归档库统计与清理」中回收');return}
+   if(t.cancelled||!t.result){notify('已取消创建快照；本次快照未提交，残留对象可用归档库清理回收');return}
    const db=await call('open',{path:ctx.repo});
    await activate(db,ctx.label);
    const skipped=result.skipped||0;
    notify('已创建快照 '+ctx.label+(skipped?`，跳过 ${skipped} 项，可在快照详情中查看`:''));
   }else if(kind==='delete'){
-   if(t.cancelled&&!result.deleted){notify('已取消删除快照');return}
+   if(t.cancelled&&!result.snapshot_removed){notify('已取消删除快照');return}
    await refreshIndex(ctx.keepLabel);
    notify(`已删除快照 ${ctx.label}`+(result.freed?`，释放 ${fmtSize(result.freed)}`:'')+(result.failed?.length?`，${result.failed.length} 个对象未能删除`:'')+(result.cancelled?'；对象清理已取消，可稍后用清理功能回收':''));
   }else if(kind==='gc'){
@@ -484,6 +500,24 @@ function restoreDialog({item=null,label=null,whole=false,wholeOnly=false,target=
  if($('#whole'))$('#whole').onclick=()=>{whole=true;reset()};
  if($('#one'))$('#one').onclick=()=>{whole=false;reset()};
  bindPickers();
+ const finishApply=(done,targetPath)=>{
+  if(done.cancelled||!done.result){
+   notify('已取消恢复，目标目录未写入');
+   restoreDialog({item,label,whole,wholeOnly,target:targetPath});
+   return;
+  }
+  const result=done.result;
+  modal('恢复完成',`<p class="state">${icon('verified')} ${result.verified} 个文件已通过 SHA-256 校验</p><div class="pathList">${esc(result.target)}</div><div class="buttons"><button id="done" class="primary">完成</button></div>`);
+  $('#done').onclick=()=>sheet.close();
+ };
+ const finishPlan=(finished,targetPath)=>{
+  if(finished.cancelled||!finished.result){
+   notify('已取消恢复预检');
+   restoreDialog({item,label,whole,wholeOnly,target:targetPath});
+   return;
+  }
+  restoreDialog({item,label,whole,wholeOnly,target:targetPath,plan:finished.result});
+ };
  $('#submit').onclick=async()=>{
   if(mutating)return;
   const targetPath=val('target');
@@ -491,27 +525,15 @@ function restoreDialog({item=null,label=null,whole=false,wholeOnly=false,target=
    mutating=true;
    if(currentPlan?.token){
     await call('restoreApplyAsync',{token:currentPlan.token});
-    const done=await runTask('restore','正在恢复文件');
+    const done=await runTask('restore','正在恢复文件',t=>finishApply(t,targetPath));
     if(!done)return;
-    if(done.cancelled||!done.result){
-     notify('已取消恢复，目标目录未写入');
-     restoreDialog({item,label,whole,wholeOnly,target:targetPath});
-     return;
-    }
-    const result=done.result;
-    modal('恢复完成',`<p class="state">${icon('verified')} ${result.verified} 个文件已通过 SHA-256 校验</p><div class="pathList">${esc(result.target)}</div><div class="buttons"><button id="done" class="primary">完成</button></div>`);
-    $('#done').onclick=()=>sheet.close();
+    finishApply(done,targetPath);
     return;
    }
    await call('restorePlanAsync',{item,target:targetPath,whole,label});
-   const finished=await runTask('restorePlan','正在核对归档');
+   const finished=await runTask('restorePlan','正在核对归档',t=>finishPlan(t,targetPath));
    if(!finished)return;
-   if(finished.cancelled||!finished.result){
-    notify('已取消恢复预检');
-    restoreDialog({item,label,whole,wholeOnly,target:targetPath});
-    return;
-   }
-   restoreDialog({item,label,whole,wholeOnly,target:targetPath,plan:finished.result});
+   finishPlan(finished,targetPath);
   }catch(e){mutating=false;showError(e)}
  };
 }
@@ -546,13 +568,17 @@ function snapshotMenu(index,x,y){
 }
 async function libraryCleanup(){
  if(!state.db?.repo)return;
+ const repo=state.db.repo;
+ const finishPreview=finished=>{
+  if(finished.cancelled||!finished.result){notify('已取消统计');return}
+  cleanupDialog(repo,finished.result);
+ };
  try{
   mutating=true;
   await call('gcPreviewAsync');
-  const finished=await runTask('gcPreview','正在统计归档库');
+  const finished=await runTask('gcPreview','正在统计归档库',finishPreview);
   if(!finished)return;
-  if(finished.cancelled||!finished.result){notify('已取消统计');return}
-  cleanupDialog(state.db.repo,finished.result);
+  finishPreview(finished);
  }catch(e){mutating=false;showError(e)}
 }
 function cleanupDialog(repo,preview){
@@ -621,17 +647,24 @@ async function openMcp(){
 function mcpDialog(s){
  const row=(id,title,hint,value)=>{
   const path=esc(value||'');
-  return `<label class="mcpCheck"><input id="${id}On" type="checkbox" ${value?'checked':''}>${title}<span class="hint">${hint}</span></label><div class="formInput"><input id="${id}" spellcheck="false" autocomplete="off" value="${path}" placeholder="选择或填写绝对路径"><button data-dir="${id}" title="选择授权目录">选择…</button></div>`
+  return `<label class="mcpCheck"><input id="${id}On" type="checkbox" ${value&&s.enabled?'checked':''}>${title}<span class="hint">${hint}</span></label><div class="formInput"><input id="${id}" spellcheck="false" autocomplete="off" value="${path}" placeholder="选择或填写绝对路径"><button data-dir="${id}" title="选择授权目录">选择…</button></div>`
  };
+ const states=s.states||[];
+ const statePicker=states.length>1?`<label class="mcpCheck">Skill 授权位置</label><div class="formInput"><select id="mcpState">${states.map(x=>`<option value="${esc(x.path)}" ${x.path===s.skill_state?'selected':''}>${esc(x.label)}${x.exists?'（已配置）':'（未配置）'}</option>`).join('')}</select></div><p class="dim">发现 ${states.length} 个 TraceFS Skill 授权位置；本次只修改选中的这一份。</p>`:'';
  const prompt=s.prompt?`<p class="dim">把下面的提示词粘贴给你自己的 Agent，由它按自己的客户端格式完成接入；TraceFS 不会写入任何客户端配置，也不会监听端口。</p><textarea id="mcpPrompt" readonly>${esc(s.prompt)}</textarea><div class="buttons" style="margin-top:8px"><button class="secondary" id="mcpCopy">${icon('copy')}复制提示词</button><button class="secondary" id="mcpCopyConfig">复制配置 JSON</button></div>`:'<p class="dim">当前关闭：不会在本机生成 MCP 提示词或配置片段。勾选开关、选择范围并保存后才会生成。</p>';
  modal('Agent 接入（MCP）',`<p class="dim">默认关闭。开启后只在本机生成 MCP 接入提示词和配置片段，不自动改动任何客户端配置，也不注册系统服务或开放网络端口。</p>
+ <p class="dim">关闭开关只删除本机生成的提示词/配置片段，不会断开已接入的客户端，也不会撤销 Skill 的 scopes.json。</p>
  <label class="mcpCheck"><input id="mcpEnabled" type="checkbox" ${s.enabled?'checked':''}>启用 Agent 接入（MCP）</label>
+ ${statePicker}
  <div class="pathList"><div>Agent：${esc(s.agent_exe)}</div><div>共享 Skill 授权：${esc(s.scopes_file)}</div><div class="dim">授权范围会同时写入 Skill 的 scopes.json；MCP 与 Skill 共用这些范围。</div></div>
  ${row('mcpFolder','文件夹（--folder，查找文件名）','tracefs_find_files',s.scopes.folder)}
  ${row('mcpGallery','图库（--gallery，视觉搜图）','tracefs_search_images',s.scopes.gallery)}
  ${row('mcpRepo','归档库（--repo，查询与追溯）','tracefs_search_archive、tracefs_trace_output',s.scopes.repo)}
  ${prompt}`,'<button class="primary" id="submit">保存</button>');
  bindPickers();
+ if($('#mcpState'))$('#mcpState').onchange=()=>locked(async()=>{
+  mcpDialog(await call('mcp',{action:'status',skill_state:$('#mcpState').value}));
+ });
  ['mcpFolder','mcpGallery','mcpRepo'].forEach(id=>{
   const field=$('#'+id);
   field.oninput=()=>{if(field.value.trim())$('#'+id+'On').checked=true};
@@ -642,7 +675,7 @@ function mcpDialog(s){
   const folder=$('#mcpFolderOn').checked?val('mcpFolder'):'';
   const gallery=$('#mcpGalleryOn').checked?val('mcpGallery'):'';
   const repo=$('#mcpRepoOn').checked?val('mcpRepo'):'';
-  const next=await call('mcp',{action:'save',enabled:$('#mcpEnabled').checked,folder,gallery,repo});
+  const next=await call('mcp',{action:'save',enabled:$('#mcpEnabled').checked,folder,gallery,repo,skill_state:$('#mcpState')?.value||s.skill_state||''});
   mcpDialog(next);
  });
 }

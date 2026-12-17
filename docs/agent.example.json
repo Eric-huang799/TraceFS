@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "tracefs": {
-      "command": "C:\\Tools\\TraceFS\\TraceFS-Agent.exe",
+      "command": "C:\\path\\to\\TraceFS-Agent.exe",
       "args": [
         "--folder",
         "D:\\Projects",

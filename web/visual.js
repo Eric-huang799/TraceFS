@@ -15,7 +15,7 @@ async function openVisual(initial=''){
    <button id="vlReset">清除条件</button></div>
  <div id="vlSetup" class="vlSetup" hidden>
   <div id="vlSetupInfo">视觉搜图需要本地视觉模型（约 4.27 GB）。会先检测本机已有的 Miniconda/Anaconda 环境并优先复用；没有可用环境时再下载约 148 MB 的便携运行时。</div>
-  <div class="vlSetupRow"><button id="vlInstall" class="primary">下载并配置</button><button id="vlCancelInstall" class="secondary" hidden>取消</button><span id="vlSetupProgress" role="status"></span></div>
+  <div class="vlSetupRow"><button id="vlInstall" class="primary">下载并配置</button><button id="vlVerify" class="secondary">重新验证</button><button id="vlCancelInstall" class="secondary" hidden>取消</button><span id="vlSetupProgress" role="status"></span></div>
  </div>
  <div class="vlSource">
   <div class="vlLine">${icon('folder')}<select id="vlRoot" aria-label="视觉库目录"></select>
@@ -53,6 +53,7 @@ async function openVisual(initial=''){
    $('#vlInstall').hidden=setting;
    $('#vlInstall').textContent=setup.stage==='error'?'重试':setup.stage==='cancelled'?'继续下载':
      s.available?'重新检测并配置':'下载并配置';
+   $('#vlVerify').hidden=setting||verifying||s.missing!=='env';
    $('#vlCancelInstall').hidden=!setting;
    const sourceNames={env:'环境变量指定',saved:'已保存配置',conda:'Miniconda/Anaconda',portable:'便携运行时'};
    let line;
@@ -177,6 +178,7 @@ async function openVisual(initial=''){
  $('#vlBuild').onclick=()=>{reset();request('build')};
  $('#vlStop').onclick=()=>request('pause');
  $('#vlInstall').onclick=()=>request('setup');
+ $('#vlVerify').onclick=()=>request('verify');
  $('#vlCancelInstall').onclick=()=>request('cancelSetup');
  $('#vlForget').onclick=()=>{
   const btn=$('#vlForget');
@@ -234,7 +236,7 @@ async function openVisual(initial=''){
 async function checkVisual(root,assert,delay){
  const popup=await openVisual();
  await popup.select(root);
- for(let i=0;i<700;i++){
+ for(let i=0;i<1500;i++){
   if(!$('#vlBuild').disabled)break;
   const msg=$('#sheet .error')?.textContent;if(msg)throw Error(msg);
   const progress=$('#vlProgress').textContent||'';

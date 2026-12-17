@@ -12,7 +12,7 @@ import threading
 from . import store
 from .disk import epoch
 from .picture_formats import EXTENSIONS, picture_filter
-from .visual_install import model_files_present, probe, remember_verification, runtime_state
+from .visual_install import PROBE_TIMEOUT, model_files_present, probe, remember_verification, runtime_state
 
 
 def local(path):
@@ -45,8 +45,10 @@ class VisualSession:
         self.data=dict(busy=False,searching=False,loaded=False,phase="",progress={},info={},error="")
         self.setup=dict(busy=False,stage="",message="",done=0,total=0,error="",source="")
         self.setup_cancel=None
+        self._verify_generation=0
         self._verifying=False
         self.stderr_tail=""
+        self.stderr_thread=None
         self.root=self.roots[0] if self.roots else ""
         self.result=self.full=self.resume=None
         if self.root:
@@ -74,8 +76,8 @@ class VisualSession:
             except (sqlite3.Error,TypeError):
                 self.data["error"]="索引读取失败，请检查视觉库"
 
-    def status(self):
-        state=runtime_state(self.home)
+    def status(self, force=False):
+        state=runtime_state(self.home, force=force)
         py,weights=state["python"],state["models"]
         python_ok=py.is_absolute() and py.is_file()
         model_ok=model_files_present(weights)
@@ -110,13 +112,16 @@ class VisualSession:
             if self._verifying:
                 return
             self._verifying=True
+            generation=self._verify_generation
         def run():
             try:
-                info=probe(python,timeout=60,temp=self.home/"tmp")
-                remember_verification(self.home,python,info)
+                info=probe(python,timeout=PROBE_TIMEOUT,temp=self.home/"tmp")
+                if self._verify_generation==generation:
+                    remember_verification(self.home,python,info)
             except Exception as exc:
                 try:
-                    remember_verification(self.home,python,{"ok":False,"error":str(exc)[:200]})
+                    if self._verify_generation==generation:
+                        remember_verification(self.home,python,{"ok":False,"error":str(exc)[:200]})
                 except Exception:
                     pass
             finally:
@@ -153,6 +158,9 @@ class VisualSession:
             proc.stdout.close()
             proc.stdin.close()
             proc.wait()
+            thread=getattr(self,"stderr_thread",None)
+            if thread is not None and thread.is_alive():
+                thread.join(timeout=2)
             if proc.stderr is not None:
                 proc.stderr.close()
             if exited and self.stderr_tail:
@@ -191,6 +199,8 @@ class VisualSession:
         model=local(model)
         if not model_files_present(model):
             raise ValueError("缺少视觉模型，请在视觉搜图中点击「环境配置」并下载")
+        if not state.get("verified"):
+            raise ValueError("视觉运行环境尚未通过验证，请在视觉搜图中点击「重新验证」")
         if self.read_only:
             if not self.db_path().is_file():
                 raise ValueError("请先在视觉搜图中为此文件夹建立索引")
@@ -217,7 +227,9 @@ class VisualSession:
         finally:
             if frozen:
                 ctypes.windll.kernel32.SetDllDirectoryW(str(sys._MEIPASS))
-        threading.Thread(target=self.drain_stderr,args=(self.proc,),daemon=True).start()
+        self.stderr_thread=threading.Thread(target=self.drain_stderr,args=(self.proc,),daemon=True,
+                                            name="tracefs-visual-stderr")
+        self.stderr_thread.start()
         self.data.update(phase="正在启动视觉进程",error="")
         threading.Thread(target=self.read,args=(self.proc,),daemon=True).start()
         self.send("open",model=str(model),root=self.root,db=str(self.db_path()),read_only=self.read_only)
@@ -226,6 +238,7 @@ class VisualSession:
         with self.lock:
             if self.setup.get("busy"):
                 return
+            self._verify_generation+=1
             cancel=threading.Event()
             self.setup_cancel=cancel
             self.setup=dict(busy=True,stage="checking",message="正在检测本机的视觉运行环境…",
@@ -284,6 +297,8 @@ class VisualSession:
                 raise ValueError("此图库仅供查询")
             if action=="status":
                 return self.status()
+            if action=="verify":
+                return self.status(force=True)
             if action=="setup":
                 self._start_setup()
                 return self.status()

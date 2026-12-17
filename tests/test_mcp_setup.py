@@ -162,7 +162,7 @@ class McpSetupTests(unittest.TestCase):
         def produce():
             for value in (1, 2, 3, 4):
                 time.sleep(0.08)
-                index.lines.put(f"P\t{value}\n".encode())
+                index.lines.put(f"P\t{value}\t7\n".encode())
             index.lines.put(b"OK\t1\t0\t1\t1\t0\t0\t0\t1\t3\t0\n")
 
         producer = threading.Thread(target=produce)
@@ -173,18 +173,89 @@ class McpSetupTests(unittest.TestCase):
         self.assertEqual(result["count"], 1)
         self.assertGreaterEqual(time.monotonic() - started, 0.3)
 
-    def test_shared_state_uses_most_recent_existing_scopes(self):
-        older = self.home / "skills" / "older"
-        newer = self.home / "skills" / "newer"
-        for directory in (older, newer):
+    def test_disk_engine_index_progress_does_not_mask_stuck_query(self):
+        from tracefs.disk import DiskIndex
+
+        class Stream:
+            def write(self, data):
+                return len(data)
+
+            def flush(self):
+                pass
+
+            def close(self):
+                pass
+
+        class Process:
+            def __init__(self):
+                self.stdin = Stream()
+                self.stdout = Stream()
+                self.stderr = Stream()
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                return 0
+
+            def terminate(self):
+                pass
+
+            def kill(self):
+                pass
+
+        index = DiskIndex(self.base / "profile", [self.base])
+        index.child = Process()
+        index.lines = queue.Queue()
+        index.STALL_TIMEOUT = 0.2
+
+        def produce():
+            for value in (1, 2, 3, 4):
+                time.sleep(0.04)
+                index.lines.put(f"P\t0\t{value}\n".encode())
+            time.sleep(0.2)
+            index.lines.put(b"OK\t1\t0\t1\t1\t0\t0\t0\t1\t3\t0\n")
+
+        producer = threading.Thread(target=produce)
+        producer.start()
+        with self.assertRaisesRegex(ValueError, "没有处理进度"):
+            index._send("s")
+        producer.join()
+
+    def test_write_scopes_keeps_index_when_scopes_are_unchanged(self):
+        state = self.home / "skills" / "one"
+        state.mkdir(parents=True)
+        (state / "scopes.json").write_text(json.dumps({"folder": str(self.folder)}),
+                                           encoding="utf8")
+        index = state / "files-v1.sqlite3"
+        index.write_text("index", encoding="utf8")
+        mcp_setup.write_scopes(state, {"folder": str(self.folder)})
+        self.assertTrue(index.exists())
+
+    def test_multiple_skill_states_are_listed_and_selected_explicitly(self):
+        home = self.base / "isolated-home"
+        home.mkdir()
+        older = home / "skills" / "older"
+        newer = home / "skills" / "newer"
+        for directory, folder in ((older, self.base / "a"), (newer, self.base / "b")):
             directory.mkdir(parents=True)
-        (older / "scopes.json").write_text("{}", encoding="utf8")
-        (newer / "scopes.json").write_text("{}", encoding="utf8")
-        (older / "scopes.json").touch()
-        import os
-        os.utime(older / "scopes.json", (1, 1))
-        os.utime(newer / "scopes.json", (2, 2))
-        self.assertEqual(mcp_setup.shared_state(self.home), newer)
+            folder.mkdir()
+            (directory / "scopes.json").write_text(json.dumps({"folder": str(folder)}),
+                                                    encoding="utf8")
+        with patch("pathlib.Path.home", return_value=self.base / "nohome"):
+            choices = mcp_setup.state_choices(home)
+            self.assertEqual({Path(item["path"]).name for item in choices}, {"older", "newer"})
+            selected = mcp_setup.status(home, skill_state=str(newer))
+            self.assertEqual(selected["skill_state"], str(newer))
+            self.assertEqual(selected["scopes"]["folder"], str(self.base / "b"))
+            with patch.object(mcp_setup, "program_base", lambda: self.program):
+                mcp_setup.save(home, enabled=True, folder=str(self.base / "a"),
+                               skill_state=str(older))
+            self.assertEqual(json.loads((older / "scopes.json").read_text(encoding="utf8"))["folder"],
+                             str(self.base / "a"))
+            self.assertEqual(json.loads((newer / "scopes.json").read_text(encoding="utf8"))["folder"],
+                             str(self.base / "b"))
+            self.assertTrue(mcp_setup.status(home)["multiple"])
 
 
 if __name__ == "__main__":

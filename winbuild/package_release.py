@@ -7,6 +7,8 @@ before printing their hashes.
 """
 import argparse
 import hashlib
+import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -33,6 +35,57 @@ def sha256_file(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def exe_version(path):
+    """Read the embedded Windows ProductVersion without launching the GUI."""
+    if sys.platform != "win32":
+        raise SystemExit("TraceFS release packaging runs on Windows")
+    quoted = str(Path(path)).replace("'", "''")
+    command = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+               f"(Get-Item -LiteralPath '{quoted}').VersionInfo.ProductVersion"]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    return done.stdout.strip()
+
+
+def git_info():
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    status = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    return commit, status
+
+
+def check_executables(dist, version):
+    dist = Path(dist)
+    for name in EXECUTABLES:
+        path = dist / name
+        if not path.is_file():
+            raise SystemExit(f"missing executable: {path}")
+        actual = exe_version(path)
+        if actual != version:
+            raise SystemExit(f"{name} ProductVersion is {actual!r}, expected {version!r}")
+    agent = dist / "TraceFS-Agent.exe"
+    done = subprocess.run([str(agent), "--version"], capture_output=True, text=True,
+                          timeout=30)
+    if done.returncode != 0 or done.stdout.strip() != version:
+        raise SystemExit(f"TraceFS-Agent.exe --version failed: "
+                         f"{done.stdout.strip()!r} {done.stderr.strip()[:160]!r}")
+    return {name: sha256_file(dist / name) for name in EXECUTABLES}
+
+
+def self_test_state(version, hashes):
+    record = ROOT / "performance" / f"self-test-{version}.json"
+    if not record.is_file():
+        return record, None, "missing"
+    try:
+        data = json.loads(record.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return record, None, "invalid"
+    expected = data.get("sha256") or {}
+    match = all(str(expected.get(name, "")).lower() == hashes[name].lower()
+                for name in EXECUTABLES)
+    return record, data, "match" if match else "mismatch"
+
+
 def tracked_files():
     done = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
                           capture_output=True, check=True)
@@ -49,14 +102,16 @@ def tracked_files():
     return sorted(files)
 
 
-def build_source(version, target):
+def build_source(version, target, build_info=None):
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name in tracked_files():
             archive.write(ROOT / name, f"TraceFS-{version}/{name}")
+        if build_info is not None:
+            archive.writestr(f"TraceFS-{version}/BUILD-INFO.txt", build_info)
     return len(tracked_files())
 
 
-def build_portable(version, dist, target):
+def build_portable(version, dist, target, build_info=None):
     templates = ROOT / "winbuild" / "package_docs"
     docs = ROOT / "docs"
     with tempfile.TemporaryDirectory(prefix="tracefs-release-") as temporary:
@@ -79,6 +134,8 @@ def build_portable(version, dist, target):
         agent = agent.replace("(verification.md)",
                               f"(https://github.com/Eric-huang799/TraceFS/blob/v{version}/docs/verification.md)")
         (package / "Agent接入.md").write_text(agent, encoding="utf8")
+        if build_info is not None:
+            (package / "BUILD-INFO.txt").write_text(build_info, encoding="utf8")
         for source, name in (
             (docs / "agent.example.json", "agent.example.json"),
             (docs / "reliability.md", "一致性、断电与垃圾回收.md"),
@@ -91,6 +148,34 @@ def build_portable(version, dist, target):
             for path in sorted(package.rglob("*")):
                 if path.is_file():
                     archive.write(path, "TraceFS/" + path.relative_to(package).as_posix())
+
+
+def update_skill_pin(version, source):
+    """Update the Skill's pinned source/core hashes after building the source ZIP."""
+    with zipfile.ZipFile(source) as archive:
+        files = {name.split("/", 1)[1]: archive.read(name)
+                 for name in archive.namelist()
+                 if name.startswith(f"TraceFS-{version}/tracefs/")
+                 and name.endswith((".py", ".json"))}
+    check = hashlib.sha256()
+    for name, data in sorted(files.items()):
+        check.update(name.encode() + b"\0" +
+                     hashlib.sha256(data.replace(b"\r\n", b"\n")).digest())
+    connection = ROOT / "skills" / "tracefs" / "scripts" / "connection.py"
+    text = connection.read_text(encoding="utf8")
+    text = re.sub(r'CORE_SHA = "[0-9a-f]{64}"', f'CORE_SHA = "{check.hexdigest()}"', text)
+    text = re.sub(r'ZIP_SHA = "[0-9a-f]{64}"', f'ZIP_SHA = "{sha256_file(source)}"', text)
+    text = re.sub(r"TraceFS-\d+\.\d+\.\d+", f"TraceFS-{version}", text)
+    text = re.sub(r"TraceFS \d+\.\d+\.\d+ 核心", f"TraceFS {version} 核心", text)
+    connection.write_text(text, encoding="utf8")
+    setup = ROOT / "skills" / "tracefs" / "references" / "setup.md"
+    if setup.is_file():
+        setup_text = setup.read_text(encoding="utf8")
+        setup_text = re.sub(r"v\d+\.\d+\.\d+", f"v{version}", setup_text)
+        setup_text = re.sub(r"TraceFS-\d+\.\d+\.\d+-source\.zip",
+                            f"TraceFS-{version}-source.zip", setup_text)
+        setup.write_text(setup_text, encoding="utf8")
+    return check.hexdigest(), sha256_file(source)
 
 
 def verify_portable(target):
@@ -111,25 +196,37 @@ def main():
     parser.add_argument("--dist", default=str(ROOT / "work" / "studio"))
     parser.add_argument("--out", default=str(ROOT / "work" / "release"))
     parser.add_argument("--allow-dirty", action="store_true")
+    parser.add_argument("--update-skill-pin", action="store_true",
+                        help="update the Skill CORE_SHA/ZIP_SHA and source link after building")
     args = parser.parse_args()
     if args.version != VERSION:
         raise SystemExit(f"--version {args.version} does not match tracefs/version.py ({VERSION})")
-    for name in EXECUTABLES:
-        path = Path(args.dist) / name
-        if not path.is_file():
-            raise SystemExit(f"missing executable: {path}")
-    if not args.allow_dirty:
-        dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"],
-                               capture_output=True, text=True, check=True).stdout.strip()
-        if dirty:
-            raise SystemExit("working tree is not clean; commit first or pass --allow-dirty")
+    hashes = check_executables(args.dist, VERSION)
+    commit, dirty = git_info()
+    if dirty and not args.allow_dirty:
+        raise SystemExit("working tree is not clean; commit first or pass --allow-dirty")
+    record, _, self_test = self_test_state(VERSION, hashes)
+    if self_test in ("missing", "invalid", "mismatch") and not args.allow_dirty:
+        raise SystemExit(f"{record.name} self-test {self_test}; update or pass --allow-dirty")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     source = out / f"TraceFS-{VERSION}-source.zip"
     portable = out / f"TraceFS-{VERSION}-win-x64.zip"
-    count = build_source(VERSION, source)
-    build_portable(VERSION, args.dist, portable)
+    build_info = None
+    if args.allow_dirty:
+        build_info = (
+            f"version={VERSION}\ncommit={commit}\ndirty=yes\n"
+            f"self_test={self_test} ({record.name})\n"
+            f"TraceFS.exe={hashes['TraceFS.exe']}\n"
+            f"TraceFS-Agent.exe={hashes['TraceFS-Agent.exe']}\n"
+            f"--- git status --porcelain ---\n{dirty}\n"
+        )
+    count = build_source(VERSION, source, build_info)
+    build_portable(VERSION, args.dist, portable, build_info)
     verify_portable(portable)
+    if args.update_skill_pin:
+        core, zip_hash = update_skill_pin(VERSION, source)
+        print(f"updated Skill pin: CORE_SHA={core} ZIP_SHA={zip_hash}")
     exe_hashes = {name: sha256_file(Path(args.dist) / name) for name in EXECUTABLES}
     hashes = {
         portable.name: sha256_file(portable),

@@ -278,7 +278,18 @@ class SetupTests(unittest.TestCase):
         (home / vi.CONFIG_NAME).write_text("{broken", encoding="utf8")
         self.assertEqual(vi.read_config(home), {})
 
-    def test_install_reuses_conda_and_verifies_existing_model(self):
+    def test_download_model_cleans_stale_assembling_file(self):
+        target = self.tmp / "model"
+        target.mkdir()
+        stale = target / "x.assembling"
+        stale.write_bytes(b"stale")
+        vi.download_model(target, {
+            "release": {"base_url": "https://invalid.example"},
+            "total_bytes": 0, "files": {}, "parts": [],
+        })
+        self.assertFalse(stale.exists())
+
+    def test_install_reuses_conda_and_selected_model(self):
         home = self.tmp / "home"
         home.mkdir()
         python = self.tmp / "conda" / "python.exe"
@@ -401,6 +412,99 @@ class SetupTests(unittest.TestCase):
             state = vi.runtime_state(home)
             self.assertTrue(state["verified"])
             self.assertTrue(state["checked"])
+
+    def test_verification_cache_expires_and_failure_is_short_lived(self):
+        home = self.tmp / "verify-cache"
+        home.mkdir()
+        python = self.tmp / "python.exe"
+        python.write_bytes(b"")
+        vi.write_config(home, python=python, models=self.tmp / "model")
+        vi.remember_verification(home, python, {"ok": True, "python": "3.12"})
+        self.assertTrue(vi.runtime_state(home)["verified"])
+        target = home / "visual-verify.json"
+
+        def expire():
+            data = json.loads(target.read_text(encoding="utf8"))
+            for record in data["records"].values():
+                record["checked"] = "2000-01-01T00:00:00+00:00"
+            target.write_text(json.dumps(data), encoding="utf8")
+
+        expire()
+        state = vi.runtime_state(home)
+        self.assertFalse(state["verified"])
+        self.assertFalse(state["checked"])
+        vi.remember_verification(home, python, {"ok": False, "error": "临时失败"})
+        with patch.object(vi, "conda_pythons", lambda: []), \
+                patch.object(vi, "portable_pythons", lambda home: []):
+            self.assertFalse(vi.runtime_state(home)["verified"])
+            self.assertTrue(vi.runtime_state(home)["checked"])
+            expire()
+            self.assertFalse(vi.runtime_state(home)["checked"])
+        self.assertFalse(vi.cached_verification(home, python, force=True))
+
+    def test_verification_key_tracks_key_package_files(self):
+        home = self.tmp / "verify-packages"
+        home.mkdir()
+        python = self.tmp / "env" / "python.exe"
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")
+        package = python.parent / "Lib" / "site-packages" / "torch" / "__init__.py"
+        package.parent.mkdir(parents=True)
+        package.write_text("v1", encoding="utf8")
+        vi.write_config(home, python=python, models=self.tmp / "model")
+        vi.remember_verification(home, python, {"ok": True})
+        self.assertTrue(vi.runtime_state(home)["verified"])
+        time.sleep(0.01)
+        package.write_text("version two", encoding="utf8")
+        state = vi.runtime_state(home)
+        self.assertFalse(state["verified"])
+        self.assertFalse(state["checked"])
+
+    def test_start_requires_verified_environment(self):
+        home = self.tmp / "home-start"
+        home.mkdir()
+        python = self.tmp / "python.exe"
+        python.write_bytes(b"")
+        session = VisualSession(home)
+        session.root = str(self.tmp)
+        state = {"python": python, "models": self.tmp / "model", "source": "conda",
+                 "verified": False}
+        with patch("tracefs.visual.runtime_state", return_value=state), \
+                patch("tracefs.visual.model_files_present", return_value=True):
+            with self.assertRaisesRegex(ValueError, "尚未通过验证"):
+                session.start()
+
+    def test_verify_action_forces_a_fresh_probe(self):
+        home = self.tmp / "home-force"
+        home.mkdir()
+        python = self.tmp / "python.exe"
+        python.write_bytes(b"")
+        vi.write_config(home, python=python, models=self.tmp / "model")
+        vi.remember_verification(home, python, {"ok": True})
+        session = VisualSession(home)
+        with patch("tracefs.visual.model_files_present", return_value=True), \
+                patch.object(session, "_start_verify") as start:
+            session.dispatch("verify")
+        start.assert_called_once_with(python)
+
+    def test_runtime_state_falls_back_from_failed_saved_environment(self):
+        home = self.tmp / "home-fallback"
+        home.mkdir()
+        saved = self.tmp / "bad" / "python.exe"
+        saved.parent.mkdir()
+        saved.write_bytes(b"")
+        vi.write_config(home, python=saved, models=self.tmp / "model")
+        conda = self.program / "anaconda3" / "python.exe"
+        conda.parent.mkdir(parents=True)
+        conda.write_bytes(b"")
+        empty = self.tmp / "empty-program"
+        empty.mkdir()
+        with patch.object(vi, "program_base", lambda: empty), \
+                patch.dict(os.environ, self.env, clear=True):
+            vi.remember_verification(home, saved, {"ok": False, "error": "broken"})
+            state = vi.runtime_state(home)
+        self.assertEqual((state["python"], state["source"]), (conda, "conda"))
+        self.assertFalse(state["checked"])
 
     def test_status_starts_background_verification(self):
         home = self.tmp / "profile-verify"

@@ -24,12 +24,45 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
 
 
 def safe_error(exc):
-    """Remove absolute path fragments while keeping diagnostic messages."""
+    """Remove path fragments while keeping the surrounding diagnostic message."""
     text = str(exc).strip()
-    text = re.sub(r"(?i)\b[a-z]:[\\/][^\r\n]*", "<路径>", text)
-    text = re.sub(r"\\\\[^\r\n]*", "<路径>", text)
-    text = re.sub(r"(^|[\s(])/(?:[^\s，。；;)]+)", r"\1<路径>", text)
+    stop = r"\s，。；;：:'\"()\[\]{}<>"
+    text = re.sub(rf"(?i)\b[a-z]:[\\/][^{stop}]*", "<路径>", text)
+    text = re.sub(rf"\\\\[^{stop}]*", "<路径>", text)
+    text = re.sub(rf"(^|[\s(])/[^{stop}]+", r"\1<路径>", text)
+    # Relative paths can still reveal layout; stop at whitespace/punctuation.
+    text = re.sub(rf"(?<![\w\\])[A-Za-z0-9_.-]+(?:\\[A-Za-z0-9_.-]+)+", "<路径>", text)
+    text = re.sub(rf"(?<![\w/])[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", "<路径>", text)
     return text[:200] or "请检查授权范围、相对路径和模型配置"
+
+
+ARCHIVE_TIMEOUT = 60
+
+
+async def invoke_operation(scope, operation, **args) -> dict[str, Any]:
+    name = getattr(operation, "__name__", "")
+    call = asyncio.to_thread(scope.invoke, operation, **args)
+    try:
+        # files already has a progress-based stall timeout in DiskIndex;
+        # images has its own 180-second search deadline.  Wrapping either
+        # in a shorter total deadline contradicts that design and leaves an
+        # abandoned to_thread worker holding the per-resource lock.
+        if name in ("files", "images"):
+            return await call
+        return await asyncio.wait_for(call, timeout=ARCHIVE_TIMEOUT)
+    except asyncio.TimeoutError:
+        raise ToolError("查询超时，请稍后重试或缩小范围") from None
+    except ValueError as exc:
+        # Do not include absolute local paths or backend tracebacks in tool errors.
+        raise ToolError(safe_error(exc)) from None
+    except FileNotFoundError:
+        raise ToolError("查询不可用：授权目录或索引文件不存在") from None
+    except PermissionError:
+        raise ToolError("查询不可用：没有访问权限") from None
+    except (OSError, sqlite3.Error, RuntimeError):
+        raise ToolError("查询不可用，请检查本机目录及索引状态") from None
+    except Exception:
+        raise ToolError("查询不可用，请稍后重试") from None
 
 
 def create_server(scope: AgentScope) -> FastMCP:
@@ -38,28 +71,13 @@ def create_server(scope: AgentScope) -> FastMCP:
         "Paths are relative to the corresponding configured scope. Scores measure similarity only."))
     app._mcp_server.version = VERSION
 
-    async def invoke(operation, **args) -> dict[str, Any]:
-        timeout = 210 if getattr(operation, "__name__", "") == "images" else 60
-        try:
-            return await asyncio.wait_for(
-                asyncio.to_thread(scope.invoke, operation, **args), timeout=timeout)
-        except asyncio.TimeoutError:
-            raise ToolError("查询超时，请稍后重试或缩小范围") from None
-        except ValueError as exc:
-            # Do not include absolute local paths or backend tracebacks in tool errors.
-            raise ToolError(safe_error(exc)) from None
-        except (OSError, sqlite3.Error, RuntimeError):
-            raise ToolError("查询不可用，请检查本机目录及索引状态") from None
-        except Exception:
-            raise ToolError("查询不可用，请稍后重试") from None
-
     if scope.folder:
         @app.tool(name="tracefs_find_files", annotations=READ_ONLY)
         async def find_files(query: QUERY, limit: LIMIT = 12, offset: OFFSET = 0) -> dict[str, Any]:
             """Find names in the authorized folder. Use 'file: ext:webp' or 'report !backup'.
             Returns relative paths, sizes, modification timestamps, total and next_offset.
             If complete is false the local file scan is still running. Retry for all matches."""
-            return await invoke(scope.files, query=query, offset=offset, limit=limit)
+            return await invoke_operation(scope, scope.files, query=query, offset=offset, limit=limit)
 
     if scope.gallery:
         @app.tool(name="tracefs_search_images", annotations=READ_ONLY)
@@ -72,7 +90,7 @@ def create_server(scope: AgentScope) -> FastMCP:
             Provide a description, reference, or both. Returns up to 12 relative paths,
             similarity scores, indexed SHA-256, copies and next_offset. No image bytes.
             Use tracefs_trace_output on a result digest to check for recorded origins."""
-            return await invoke(scope.images, query=query, reference=reference, offset=offset)
+            return await invoke_operation(scope, scope.images, query=query, reference=reference, offset=offset)
 
     if scope.repo:
         @app.tool(name="tracefs_search_archive", annotations=READ_ONLY)
@@ -81,7 +99,7 @@ def create_server(scope: AgentScope) -> FastMCP:
             """Search recorded versions by file name, ext:, snap:, env: or run:.
             E.g. 'loss ext:png'. Returns snapshot labels, environments, relative paths,
             SHA-256 and next_offset. latest restricts each environment/root to its newest snapshot."""
-            return await invoke(scope.archive, query=query, latest=latest, limit=limit, offset=offset)
+            return await invoke_operation(scope, scope.archive, query=query, latest=latest, limit=limit, offset=offset)
 
         @app.tool(name="tracefs_trace_output", annotations=READ_ONLY)
         async def trace_output(
@@ -91,7 +109,7 @@ def create_server(scope: AgentScope) -> FastMCP:
             """Find versions and successful runs with exactly this output digest.
             Items of kind 'run' include recorded scripts, inputs, configs and evidence.
             Follow next_offset to get further versions or runs. Does not read live files."""
-            return await invoke(scope.origins, sha256=sha256, limit=limit, offset=offset)
+            return await invoke_operation(scope, scope.origins, sha256=sha256, limit=limit, offset=offset)
 
     return app
 

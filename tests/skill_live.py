@@ -73,6 +73,16 @@ def check(args, temp):
         index = VisualSession(profile / "TraceFS")
         try:
             index.dispatch("select", path=str(gallery))
+            end = time.monotonic() + 180
+            while True:
+                state = index.status()
+                if state["available"]:
+                    break
+                if state["verify_error"] and not state["verifying"]:
+                    raise AssertionError(state["verify_error"])
+                if time.monotonic() >= end:
+                    raise AssertionError("visual verification timeout")
+                time.sleep(.1)
             index.dispatch("build")
             end = time.monotonic() + 240
             while (state := index.status())["busy"] and time.monotonic() < end:

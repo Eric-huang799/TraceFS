@@ -437,8 +437,13 @@ def serve():
                     except (RuntimeError,ValueError,AttributeError,OSError):
                         pass
                     # CPU and non-BF16 CUDA cannot release only the vision weights.
-                    # Keep the process until the normal 60-second language idle
-                    # deadline instead of reloading the whole model after 15s.
+                    # When the window is closed there is nothing left to serve:
+                    # exit immediately instead of spinning until the language
+                    # idle deadline.  Only a foreground window gets the longer
+                    # grace period.
+                    if background:
+                        emit(idle=True)
+                        break
                     vision_blocked=True
                     continue
                 emit(idle=True)
@@ -466,6 +471,8 @@ def serve():
                 background=action=="background"
                 if background and gallery:
                     gallery.clear_view()
+                if not background:
+                    vision_blocked=False
                 continue
             if action=="pause":
                 if job is not None:

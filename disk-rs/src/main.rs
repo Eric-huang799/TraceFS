@@ -165,3 +165,19 @@ fn main()->io::Result<()>{
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn query_reports_processed_entries(){
+        let mut db=Disk::new(&[PathBuf::from("C:\\")]);
+        for i in 0..200_000{
+            db.store.volumes[0].push(0,&format!("f{i}"),0,1,1,1);
+        }
+        let activity=Activity::default();
+        let result=query(&db,"q\t0\t10\tname\t0\t0\t9999999999\t0\t0\t",&activity);
+        assert!(result.is_ok());
+        assert!(activity.processed.load(Relaxed)>0);
+    }
+}

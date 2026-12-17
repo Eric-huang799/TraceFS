@@ -53,9 +53,15 @@ try:
             except ValueError:
                 break
         return tuple(out)
-    if ver(torch.__version__)[:1] < (2,):
+    def at_least(value, minimum):
+        got=ver(value)
+        if not got:
+            return False
+        got=got+(0,)*max(0,len(minimum)-len(got))
+        return got[:len(minimum)]>=minimum
+    if not at_least(torch.__version__,(2,)):
         raise RuntimeError("需要 PyTorch 2.0 或更高版本")
-    if ver(transformers.__version__)[:2] < (4,57):
+    if not at_least(transformers.__version__,(4,57)):
         raise RuntimeError("需要 Transformers 4.57 或更高版本")
     gpu = bool(torch.cuda.is_available())
     info = {"ok": True, "python": ".".join(map(str, sys.version_info[:3])),
@@ -67,8 +73,19 @@ print("TRACEFS_PROBE " + json.dumps(info))
 """
 
 
-class SetupCancelled(Exception):
+class FetchPermanentError(ValueError):
+    """A response whose declared/actual size is wrong should not be retried."""
+
+
+from .ops import OperationCancelled
+
+
+class SetupCancelled(OperationCancelled):
     """The user stopped an installation; already downloaded bytes stay."""
+
+    def __init__(self, message="已取消"):
+        Exception.__init__(self, message)
+        self.partial = None
 
 
 def _noop(*args, **kwargs):
@@ -127,6 +144,13 @@ def write_config(home, *, python, models, source="", device=""):
 
 
 VERIFY_NAME = "visual-verify.json"
+VERIFY_TTL = 24 * 60 * 60
+VERIFY_FAILURE_TTL = 5 * 60
+PACKAGE_FILES = (
+    "torch/__init__.py", "torch/version.py", "torchvision/__init__.py",
+    "transformers/__init__.py", "transformers/models/qwen3_vl/__init__.py",
+    "PIL/__init__.py", "numpy/__init__.py", "safetensors/__init__.py",
+)
 
 
 def verification_key(python):
@@ -135,22 +159,60 @@ def verification_key(python):
         stat = python.stat()
     except OSError:
         return None
-    return {"python": str(python), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+    # Interpreter mtime alone misses pip upgrades.  Stat a few stable files in
+    # the key packages; import-generated __pycache__ directories are not included.
+    parts = []
+    for site in _site_packages(python, user=True):
+        for name in PACKAGE_FILES:
+            path = site / name
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            parts.append((str(path), info.st_size, info.st_mtime_ns))
+    return {"python": str(python), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+            "packages": hashlib.sha256(repr(sorted(parts)).encode()).hexdigest()[:24]}
 
 
-def cached_verification(home, python):
-    """Return the last probe record only if the interpreter file is unchanged."""
+def _verification_records(data):
+    if isinstance(data, dict) and isinstance(data.get("records"), dict):
+        return data["records"]
+    if isinstance(data, dict) and data.get("python"):
+        return {os.path.normcase(str(Path(data["python"]).resolve())): data}
+    return {}
+
+
+def cached_verification(home, python, *, force=False):
+    """Return the last probe record while its interpreter/packages match and it is fresh."""
+    if force:
+        return None
     target = Path(home) / VERIFY_NAME
     try:
         data = json.loads(target.read_text(encoding="utf8"))
     except (OSError, ValueError):
         return None
     key = verification_key(python)
-    if not key or not isinstance(data, dict):
+    if not key:
         return None
-    if all(data.get(name) == value for name, value in key.items()):
-        return data
-    return None
+    record = _verification_records(data).get(os.path.normcase(str(Path(python).resolve())))
+    if not isinstance(record, dict):
+        return None
+    if not all(record.get(name) == value for name, value in key.items()):
+        return None
+    try:
+        checked = datetime.fromisoformat(str(record.get("checked", "")))
+    except ValueError:
+        return None
+    if checked.tzinfo is None:
+        checked = checked.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - checked).total_seconds()
+    ttl = VERIFY_TTL if record.get("ok") else VERIFY_FAILURE_TTL
+    if age < 0 or age > ttl:
+        return None
+    return record
+
+
+_VERIFY_LOCK = threading.Lock()
 
 
 def remember_verification(home, python, info):
@@ -169,9 +231,18 @@ def remember_verification(home, python, info):
         "checked": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     target = home / VERIFY_NAME
-    temporary = target.with_suffix(target.suffix + ".tmp")
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
-    temporary.replace(target)
+    with _VERIFY_LOCK:
+        try:
+            data = json.loads(target.read_text(encoding="utf8"))
+        except (OSError, ValueError):
+            data = {}
+        records = _verification_records(data)
+        records[os.path.normcase(str(Path(python).resolve()))] = payload
+        temporary = target.with_suffix(
+            target.suffix + f".{os.getpid()}.{threading.get_ident()}.tmp")
+        temporary.write_text(json.dumps({"records": records}, ensure_ascii=False,
+                                       indent=2) + "\n", encoding="utf8")
+        temporary.replace(target)
     return payload
 
 
@@ -437,33 +508,53 @@ def packages_present(python, *, user=True):
     return bool(transformers and (transformers / "transformers" / "models" / "qwen3_vl").is_dir())
 
 
-def runtime_state(home=None):
+def runtime_state(home=None, *, force=False):
     """Cheap resolution shared by status checks and worker start."""
     home = Path(home) if home else default_home()
     config = read_config(home)
     python, source = None, ""
     explicit = (os.environ.get("TRACEFS_VISUAL_PYTHON") or "").strip()
+
+    def known_failure(path):
+        if force:
+            return False
+        record = cached_verification(home, path)
+        return bool(record and not record.get("ok"))
+
     if explicit:
         python, source = Path(explicit), "env"
     else:
+        ordered, seen = [], set()
+
+        def add(path, kind):
+            key = os.path.normcase(str(Path(path).resolve()))
+            if key in seen:
+                return
+            seen.add(key)
+            ordered.append((Path(path), kind))
+
         saved = config.get("python")
         if saved and Path(saved).is_file():
-            python, source = Path(saved), "saved"
-        if python is None:
-            conda_candidates = [path for path in conda_pythons() if path.is_file()]
-            portable_candidates = [path for path in portable_pythons(home) if path.is_file()]
-            conda_ok = next((path for path in conda_candidates
-                             if packages_present(path, user=True)), None)
-            portable_ok = next((path for path in portable_candidates
-                                if packages_present(path, user=False)), None)
-            if conda_ok is not None:
-                python, source = conda_ok, "conda"
-            elif portable_ok is not None:
-                python, source = portable_ok, "portable"
-            elif conda_candidates:
-                python, source = conda_candidates[0], "conda"
-            elif portable_candidates:
-                python, source = portable_candidates[0], "portable"
+            add(saved, "saved")
+        conda_candidates = [path for path in conda_pythons() if path.is_file()]
+        portable_candidates = [path for path in portable_pythons(home) if path.is_file()]
+        conda_ok = [path for path in conda_candidates if packages_present(path, user=True)]
+        portable_ok = [path for path in portable_candidates
+                       if packages_present(path, user=False)]
+        for path in conda_ok:
+            add(path, "conda")
+        for path in portable_ok:
+            add(path, "portable")
+        for path in conda_candidates:
+            add(path, "conda")
+        for path in portable_candidates:
+            add(path, "portable")
+        for path, kind in ordered:
+            if not known_failure(path):
+                python, source = path, kind
+                break
+        if python is None and ordered:
+            python, source = ordered[0]
     models = None
     for candidate in model_candidates(home):
         if model_files_present(candidate):
@@ -476,7 +567,7 @@ def runtime_state(home=None):
                 break
     if models is None:
         models = home / "models" / MODEL_NAME
-    record = cached_verification(home, python) if python is not None else None
+    record = cached_verification(home, python, force=force) if python is not None else None
     verified = bool(record and record.get("ok"))
     checked = record is not None
     verify_error = "" if verified else ((record or {}).get("error", "") if checked else "")
@@ -576,14 +667,15 @@ def fetch(url, part, size, expected, *, cancel=None, progress=None, attempts=5):
                     except ValueError:
                         length = None
                 if length is not None and offset + length != size:
-                    raise ValueError(f"服务器响应大小不符合预期：{offset + length}，应为 {size}")
+                    raise FetchPermanentError(
+                        f"服务器响应大小不符合预期：{offset + length}，应为 {size}")
                 done = offset
                 last = 0.0
                 with part.open(mode) as out:
                     while block := response.read(CHUNK):
                         _stop(cancel)
                         if done + len(block) > size:
-                            raise ValueError("下载内容超过预期大小")
+                            raise FetchPermanentError("下载内容超过预期大小")
                         out.write(block)
                         done += len(block)
                         now = time.monotonic()
@@ -599,6 +691,8 @@ def fetch(url, part, size, expected, *, cancel=None, progress=None, attempts=5):
                 raise ValueError("sha256 mismatch")
             return
         except SetupCancelled:
+            raise
+        except FetchPermanentError:
             raise
         except urllib.error.HTTPError as exc:
             if exc.code == 416 and part.exists() and sha256_file(part, cancel) == expected:
@@ -656,7 +750,15 @@ def install_runtime(home, runtime, *, report=None, cancel=None):
     return python, info
 
 
+_MODEL_LOCK = threading.Lock()
+
+
 def download_model(target, manifest, *, report=None, cancel=None):
+    with _MODEL_LOCK:
+        return _download_model(target, manifest, report=report, cancel=cancel)
+
+
+def _download_model(target, manifest, *, report=None, cancel=None):
     report = report or _noop
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)

@@ -170,7 +170,9 @@ class TaskTests(unittest.TestCase):
         with self.assertRaises(OperationCancelled) as caught:
             catalog.delete_snapshot(self.repo, "S1", progress=progress, cancel=cancel)
         partial = caught.exception.partial
-        self.assertTrue(partial["deleted"])
+        self.assertFalse(partial["deleted"])
+        self.assertTrue(partial["snapshot_removed"])
+        self.assertTrue(partial["needs_gc"])
         self.assertTrue(partial["cancelled"])
         self.assertEqual(partial["objects"], 1)
         with catalog.catalog(self.repo) as db:

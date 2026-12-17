@@ -22,6 +22,16 @@ def build_index(profile, gallery):
     session = VisualSession(profile)
     try:
         session.dispatch("select",path=str(gallery))
+        until = time.monotonic()+180
+        while True:
+            state = session.status()
+            if state["available"]:
+                break
+            if state["verify_error"] and not state["verifying"]:
+                raise AssertionError(state["verify_error"])
+            if time.monotonic() >= until:
+                raise AssertionError("visual verification timeout")
+            time.sleep(.1)
         session.dispatch("build")
         until = time.monotonic()+240
         while (s:=session.status())["busy"] and time.monotonic()<until:

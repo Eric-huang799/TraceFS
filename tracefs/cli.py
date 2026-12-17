@@ -1,8 +1,10 @@
 """CLI with a human-readable view and the same results as structured JSON."""
 import argparse
 import json
+import signal
 import sqlite3
 import sys
+import threading
 
 from . import catalog, collect, store
 from .experiment import declaration, run_python
@@ -100,7 +102,7 @@ def parser():
     return p
 
 
-def execute(args):
+def execute(args, cancel=None):
     repo = collect.absolute(args.repo)
     if args.cmd=="semantic":
         from .semantic import dispatch
@@ -117,16 +119,19 @@ def execute(args):
             if getattr(args, "best_effort", False):
                 raise ValueError("WSL 快照暂不支持 --best-effort")
             from .wsl import capture
-            return capture(repo, args.directory, args.label, args.wsl, limit, job)
+            return capture(repo, args.directory, args.label, args.wsl, limit, job,
+                           cancel=cancel)
         if job:
             return run_python(repo, args.directory, args.label, args.env, limit, job)
         return catalog.snapshot(repo, args.directory, args.label, args.env, limit,
-                                best_effort=getattr(args, "best_effort", False))
+                                best_effort=getattr(args, "best_effort", False),
+                                cancel=cancel)
     if args.cmd == "delete":
         return catalog.delete_snapshot(repo, args.label, dry_run=args.dry_run,
-                                       keep_objects=args.keep_objects, vacuum=args.vacuum)
+                                       keep_objects=args.keep_objects, vacuum=args.vacuum,
+                                       cancel=cancel)
     if args.cmd == "gc":
-        return catalog.gc(repo, dry_run=args.dry_run)
+        return catalog.gc(repo, dry_run=args.dry_run, cancel=cancel)
     with catalog.catalog(repo) as db:
         if args.cmd == "runs":
             return history(db)
@@ -144,7 +149,8 @@ def execute(args):
         if args.cmd == "trace":
             return candidates(db, args.query) if args.name else trace(db, repo, args.query, args.live)
         if args.cmd == "restore":
-            return restore(db, repo, args.label, args.to, args.dry_run, args.file)
+            return restore(db, repo, args.label, args.to, args.dry_run, args.file,
+                           cancel=cancel)
 
 
 def display(cmd, data):
@@ -263,8 +269,15 @@ def display(cmd, data):
 
 def main():
     args = parser().parse_args()
+    cancel = threading.Event()
+    previous = None
+    if args.cmd in ("snapshot", "delete", "gc", "restore"):
+        try:
+            previous = signal.signal(signal.SIGINT, lambda _sig, _frame: cancel.set())
+        except (ValueError, OSError):
+            previous = None
     try:
-        data = execute(args)
+        data = execute(args, cancel=cancel)
     except OperationCancelled as exc:
         data = dict(exc.partial or {})
         data["cancelled"] = True
@@ -273,6 +286,9 @@ def main():
         data = {"error": "已取消"}
     except (ValueError, OSError, sqlite3.Error) as exc:
         data = {"error": str(exc)}
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGINT, previous)
     if args.json:
         print(json.dumps(data, ensure_ascii=False))
     else:

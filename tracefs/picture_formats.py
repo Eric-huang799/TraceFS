@@ -60,12 +60,15 @@ def webp_size(data):
     return None
 
 
+MAX_BYTES = 4 * 1024 * 1024
+
+
 def model_image(data):
     """Convert only the first WebP frame for the native model. Keep source bytes for hashes."""
     if not (data.startswith(b"RIFF") and data[8:12] == b"WEBP"):
         return data
     size = webp_size(data)
-    limit = 4 * 1024 * 1024
+    limit = MAX_BYTES
     if not size or len(data) > limit or not all(0 < n <= 4096 for n in size):
         raise ValueError("WebP 数据无效或超过尺寸限制")
     try:

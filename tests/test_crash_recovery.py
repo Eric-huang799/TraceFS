@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tracefs import catalog, store
+from tracefs import catalog, restore, store
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,8 +63,22 @@ class CrashRecoveryTests(unittest.TestCase):
     def test_catalog_uses_full_sync(self):
         with catalog.catalog(self.repo, create=True) as db:
             self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 2)
+        with catalog.catalog(self.repo) as db:
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 2)
+
+    def test_restore_fsyncs_written_files(self):
+        catalog.snapshot(self.repo, self.src, "S1")
+        target = self.base / "restored"
+        real_fsync = os.fsync
+        with patch("tracefs.restore.os.fsync", side_effect=real_fsync) as fsync:
+            with catalog.catalog(self.repo) as db:
+                report = restore.restore(db, self.repo, "S1", target)
+        self.assertEqual(report["verified"], 2)
+        self.assertGreaterEqual(fsync.call_count, 2)
+        self.assertEqual((target / "one.txt").read_text(encoding="utf8"), "one")
 
     def test_hard_kill_rolls_back_snapshot_and_gc_reclaims_objects(self):
+        (self.src / "a-large.bin").write_bytes(b"x" * (2 * 1024 * 1024))
         marker = self.base / "marker"
         script = """
 import os, time
@@ -107,7 +121,7 @@ catalog.snapshot(repo, src, "S1")
         self.assertGreaterEqual(result["objects"], len(objects))
         self.assertEqual(list((self.repo / "objects").glob("*/*")), [])
         created = catalog.snapshot(self.repo, self.src, "S1")
-        self.assertEqual(created["files"], 2)
+        self.assertEqual(created["files"], 3)
 
 
 if __name__ == "__main__":

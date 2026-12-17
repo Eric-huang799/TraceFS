@@ -111,13 +111,7 @@ def receive(repo, stream, label, env, limit, job, finish, expected_root=None,
     try:
         return catalog.publish(repo, root, label, env, entries(created), job, host)
     except BaseException:
-        for digest in created:
-            try:
-                path = store.object_path(repo, digest)
-                if path.is_file() and not path.is_symlink():
-                    path.unlink()
-            except OSError:
-                pass
+        store.remove_objects(repo, created)
         raise
 
 
@@ -195,6 +189,7 @@ def capture(repo, directory, label, distro, limit, job, progress=None, cancel=No
     env = "wsl:" + distro
     request = dict(action="collect", root=str(path), limit=limit, job=job)
     with maintenance(repo):
+        store.clean_temporary(repo)
         try:
             with attempt(repo, path, label, env, job), \
                     worker(distro, request, cancel=cancel) as (stream, finish):

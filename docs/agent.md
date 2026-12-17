@@ -2,7 +2,7 @@
 
 使用支持 MCP 标准输入输出（stdio）的客户端。客户端按需启动 `TraceFS-Agent.exe`，桌面窗口可以关闭。程序不监听网络端口，不注册系统服务，也不会自动更改任何客户端的配置。
 
-桌面版「选项 → Agent 接入（MCP）…」默认关闭。打开并选择授权范围后，它会在本机生成一段可粘贴给 Agent 的接入提示词和 `mcpServers` 配置片段；由用户自己的 Agent 按所用客户端的格式完成连接。授权范围写入与 TraceFS Skill 共用的 `%LOCALAPPDATA%\TraceFS\skills\<标识>\scopes.json`。这个开关不会替你修改客户端配置文件；关闭后只移除本机生成的提示词和配置片段，不撤销已经写入客户端的服务项。
+桌面版「选项 → Agent 接入（MCP）…」默认关闭。打开并选择授权范围后，它会在本机生成一段可粘贴给 Agent 的接入提示词和 `mcpServers` 配置片段；由用户自己的 Agent 按所用客户端的格式完成连接。授权范围写入与 TraceFS Skill 共用的 `%LOCALAPPDATA%\TraceFS\skills\<标识>\scopes.json`。如果检测到多份 TraceFS Skill 安装或已配置的 `scopes.json`，对话框会列出全部位置，并只修改选中的那一份；不会根据目录修改时间猜测。这个开关不会替你修改客户端配置文件；提示词也不是访问控制，真正的授权范围以启动参数为准。关闭开关只移除本机生成的提示词和配置片段，不会断开已经接入的客户端，也不会清除 Skill 的 `scopes.json` 或撤销已写入客户端的服务项。
 
 MCP 服务和 TraceFS Skill 是两个入口：它们共用授权范围文件，但 MCP 由 `TraceFS-Agent.exe` 进程按当前文件实时查询，Skill 使用自己的索引缓存。同一查询在两边可能因索引更新时间不同而结果略有差异；Skill 的安装、验证与撤销见 [Skill 安装说明](../skills/tracefs/references/setup.md)。
 
@@ -14,7 +14,7 @@ MCP 服务和 TraceFS Skill 是两个入口：它们共用授权范围文件，�
 {
   "mcpServers": {
     "tracefs": {
-      "command": "C:\\Tools\\TraceFS\\TraceFS-Agent.exe",
+      "command": "C:\\path\\to\\TraceFS-Agent.exe",
       "args": ["--folder", "D:\\Projects"]
     }
   }
@@ -25,13 +25,13 @@ MCP 服务和 TraceFS Skill 是两个入口：它们共用授权范围文件，�
 
 ## 启用搜图和运行追溯
 
-下列配置启用全部四个工具。也可下载 [JSON 配置模板](agent.example.json)。至少留一组参数，未使用的参数和路径请成对删除。模板里的 `C:\Tools\TraceFS\TraceFS-Agent.exe` 只是示例；实际路径通常是 `TraceFS.exe` 同级的 `TraceFS-Agent.exe`，也可以直接使用桌面版生成提示词中的绝对路径。
+下列配置启用全部四个工具。也可下载 [JSON 配置模板](agent.example.json)。至少留一组参数，未使用的参数和路径请成对删除。模板里的 `C:\path\to\TraceFS-Agent.exe` 只是示例；实际路径通常是 `TraceFS.exe` 同级的 `TraceFS-Agent.exe`，也可以直接使用桌面版生成提示词中的绝对路径。
 
 ```json
 {
   "mcpServers": {
     "tracefs": {
-      "command": "C:\\Tools\\TraceFS\\TraceFS-Agent.exe",
+      "command": "C:\\path\\to\\TraceFS-Agent.exe",
       "args": [
         "--folder",
         "D:\\Projects",

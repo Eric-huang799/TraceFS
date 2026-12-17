@@ -132,6 +132,7 @@ python -m tracefs --repo $repo gc
 - `info` 显示文件数、不同内容数、归档占用、删除可释放字节、与其它快照共享的字节、运行数和跳过的项目。
 - 删除不可撤销。桌面端删除前会显示可释放空间和共享空间，并要求二次确认。
 - 同一归档库上的创建快照、恢复、重命名、删除快照和 `gc` 互斥：另一个进程正在进行这些操作时，后来的操作会提示「归档库正在进行其它整理操作，请稍后重试」。`info` 和查询不占用该维护锁。
+- `snapshot`、`delete`、`gc` 和 `restore` 收到 Ctrl-C 时会先走取消检查并保留能写入的结果。中断或取消的长操作以退出码 1 结束，stdout 的 JSON 仍保留已完成的部分结果：删除快照记录已经提交时返回 `snapshot_removed=true`、`needs_gc=true`、`cancelled=true`，同时 `deleted=false`；清理返回已删除对象数和 `cancelled=true`。这两类情况都可以再运行一次 `gc` 回收剩余对象。
 
 ### 在 Python 中划定运行范围
 

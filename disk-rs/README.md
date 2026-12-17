@@ -41,6 +41,8 @@
 
 本地搜索引擎基于 everything-rs 的 ev-core、ev-query、ev-index 和 ev-ntfs 四个 Rust crate。原工作区标注 MIT。保留目录树、候选匹配、查询语法和并行分片策略，修补带引号的字段和括号组合。TraceFS 使用 Store 和 Volume 存储，按分片只保留当前页需要的前若干项，最后生成结果路径。ev-ntfs 作为原有依赖保留，本版本正常运行走普通目录枚举及变更通知。运行时无需安装 Everything。私有子进程经匿名管道通信，不监听端口。
 
+子进程协议只走匿名管道：请求行为 `s` 或制表符分隔的 `q...`；响应为 `OK...` / `ERR...`。长查询期间每秒可能插入 `P\t<已处理查询条目数>\t<后台索引条目数>` 进度帧；Python 读取端跳过该帧，并只用第一个字段判断查询是否卡死。进度帧与响应共用同一把输出锁，不会与响应行交错。
+
 Windows x64 Rust 工具链已配置时，在项目根目录用 PowerShell 运行以下命令。Windows 便携版内置了搜索引擎。源码用户先编译并复制该子进程，再用装有 Pillow、NumPy 的 Python 3.12 运行测试。完整构建步骤见[构建说明](../winbuild/README.md)。
 
 ```powershell

@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 from . import store
-from .picture_formats import EXTENSIONS, picture_filter
+from .picture_formats import EXTENSIONS, MAX_BYTES, picture_filter
 
 
 def fixed_roots():
@@ -63,7 +63,10 @@ class DiskIndex:
                     proc.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-                    proc.wait()
+                    try:
+                        proc.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        pass
             try:
                 proc.stdout.close()
             except OSError:
@@ -144,26 +147,51 @@ class DiskIndex:
                                      (f"：{tail}" if tail else ""))
                 raw=buf.rstrip(b"\r\n")
                 if raw.startswith(b"P\t"):
-                    signal=raw[2:]
+                    # The first field is query progress; the second is only the
+                    # background index scan and must not mask a stuck query.
+                    signal=raw[2:].split(b"\t",1)[0]
                     if signal!=last_signal:
                         last_signal=signal
                         last_change=time.monotonic()
                     continue
                 last_change=time.monotonic()
-                return raw.decode().split("\t")
-        proc.stdin.write((line+"\n").encode())
-        proc.stdin.flush()
+                try:
+                    return raw.decode().split("\t")
+                except UnicodeDecodeError:
+                    self.close()
+                    raise ValueError("全磁盘引擎响应无法解码，请重试") from None
+        try:
+            proc.stdin.write((line+"\n").encode())
+            proc.stdin.flush()
+        except OSError:
+            self.close()
+            raise ValueError("全磁盘引擎写入请求失败，请重试") from None
         head=read()
+        if not head:
+            self.close()
+            raise ValueError("全磁盘引擎响应格式异常，请重试") from None
         if head[0]=="ERR":
-            raise ValueError(head[1])
+            raise ValueError(head[1] if len(head)>1 else "全磁盘引擎报错")
+        if head[0]!="OK":
+            self.close()
+            raise ValueError("全磁盘引擎响应格式异常，请重试") from None
         fields="count skipped generation ready watching lost cached progress total".split()
-        status=dict(zip(fields,map(int,head[1:-1]),strict=True))
+        try:
+            status=dict(zip(fields,map(int,head[1:-1]),strict=True))
+            count=int(head[-1])
+        except (ValueError,IndexError):
+            self.close()
+            raise ValueError("全磁盘引擎响应格式异常，请重试") from None
         rows=[]
-        for _ in range(int(head[-1])):
-            path,size,mtime,folder=read()
-            p=Path(path)
-            rows.append(dict(path=path,name=p.name,parent=str(p.parent),size=int(size),
-                             mtime=int(mtime),folder=bool(int(folder))))
+        try:
+            for _ in range(count):
+                path,size,mtime,folder=read()
+                p=Path(path)
+                rows.append(dict(path=path,name=p.name,parent=str(p.parent),size=int(size),
+                                 mtime=int(mtime),folder=bool(int(folder))))
+        except (ValueError,IndexError):
+            self.close()
+            raise ValueError("全磁盘引擎响应格式异常，请重试") from None
         return dict(status,roots=list(map(str,self.roots)),rows=rows)
 
     def status(self):
@@ -205,12 +233,12 @@ class DiskIndex:
 
     def _image(self,p):
         from .workbench import dimensions
-        if p.suffix[1:].lower() not in EXTENSIONS or p.stat().st_size>4*store.BLOCK:
+        if p.suffix[1:].lower() not in EXTENSIONS or p.stat().st_size>MAX_BYTES:
             return
         with p.open("rb") as f:
-            data=f.read(4*store.BLOCK+1)
+            data=f.read(MAX_BYTES+1)
         mime,w,h=dimensions(data)
-        if mime and len(data)<=4*store.BLOCK and 0<w<=4096 and 0<h<=4096:
+        if mime and len(data)<=MAX_BYTES and 0<w<=4096 and 0<h<=4096:
             return data,mime,w,h
 
     def preview(self,path):

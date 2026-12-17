@@ -12,6 +12,7 @@ from .disk import DiskIndex
 from .visual import VisualSession, local
 
 CHARACTER_LIMIT = 24000
+QUERY_TIMEOUT = 50
 
 
 def directory(value: str | Path) -> Path:
@@ -100,6 +101,19 @@ class AgentScope:
         session = self.visual
         if not session.db_path().is_file():
             raise ValueError("请先在桌面版中为授权图库建立视觉索引")
+        until = time.monotonic() + 180
+        while True:
+            state = session.status()
+            if state["available"]:
+                break
+            if state["verify_error"] and not state["verifying"]:
+                raise ValueError("视觉运行环境未通过验证：" + state["verify_error"])
+            if time.monotonic() >= until:
+                session.close()
+                if self.visual is session:
+                    self.visual = None
+                raise ValueError("视觉运行环境验证超时，请检查本机模型配置")
+            time.sleep(.1)
         session.dispatch("search", text=query, reference=ref, offset=offset)
         until = time.monotonic() + 180
         while (state := session.status())["searching"]:
@@ -116,7 +130,7 @@ class AgentScope:
                     complete=bool(state["info"].get("completed")))
 
     @contextmanager
-    def catalog(self):
+    def catalog(self, query_timeout=0):
         if not self.repo:
             raise ValueError("未授权归档库")
         file = self.repo / "catalog.sqlite3"
@@ -128,12 +142,16 @@ class AgentScope:
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA query_only=ON")
             db.execute("BEGIN")
+            if query_timeout:
+                deadline = time.monotonic() + query_timeout
+                db.set_progress_handler(
+                    lambda: 1 if time.monotonic() >= deadline else 0, 10000)
             yield db
         finally:
             db.close()
 
     def archive(self, query: str, latest: bool, offset: int, limit: int) -> dict:
-        with self.catalog() as db:
+        with self.catalog(query_timeout=QUERY_TIMEOUT) as db:
             total = search.search(db, query, latest=latest, count=True)["count"]
             rows = search.search(db, query, latest=latest, limit=limit, offset=offset)["candidates"]
         for row in rows:
@@ -144,7 +162,7 @@ class AgentScope:
         if not store.SHA.fullmatch(sha256):
             raise ValueError("请提供完整 SHA-256")
         digest = sha256.lower()
-        with self.catalog() as db:
+        with self.catalog(query_timeout=QUERY_TIMEOUT) as db:
             runs = record.sources(db, digest)
             rows = [dict(r) for r in db.execute(
                 "SELECT s.label, s.environment, v.path FROM versions v "

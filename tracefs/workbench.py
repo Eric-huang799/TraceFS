@@ -16,7 +16,7 @@ import time
 from . import bundled, catalog, collect, mcp_setup, search, store, ui_model
 from .ops import OperationCancelled
 from .version import VERSION
-from .picture_formats import EXTENSIONS, webp_size
+from .picture_formats import EXTENSIONS, MAX_BYTES, webp_size
 
 KINDS = {
     "images": "png jpg jpeg webp gif bmp heic tif tiff avif svg",
@@ -50,12 +50,12 @@ def dimensions(body):
 
 
 def preview(repo, item):
-    if item["size"] > 4 * store.BLOCK:
+    if item["size"] > MAX_BYTES:
         return
     obj = store.object_path(repo, item["sha256"])
     store.reject_links(obj)
     with obj.open("rb") as stream:
-        body=stream.read(4*store.BLOCK+1)
+        body=stream.read(MAX_BYTES+1)
     if len(body)!=item["size"] or hashlib.sha256(body).hexdigest()!=item["sha256"]:
         return
     ext = item["path"].rpartition(".")[2].lower()
@@ -376,17 +376,7 @@ class Session:
         return self._start_task("gcPreview",repo,work)
 
     def mcp(self, action, **args):
-        if action == "status":
-            return mcp_setup.status(self.home)
-        if action == "save":
-            return mcp_setup.save(
-                self.home,
-                enabled=bool(args.get("enabled")),
-                folder=args.get("folder", ""),
-                gallery=args.get("gallery", ""),
-                repo=args.get("repo", ""),
-            )
-        raise ValueError("不支持该 Agent 接入操作")
+        return mcp_setup.handle(self.home, action, **args)
 
     def ai(self,action,**args):
         if action=="release":

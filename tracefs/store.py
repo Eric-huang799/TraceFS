@@ -21,6 +21,17 @@ if os.name == "nt":
     _move_file = _kernel32.MoveFileExW
     _move_file.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
     _move_file.restype = wintypes.BOOL
+    _create_file = _kernel32.CreateFileW
+    _create_file.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                             ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                             ctypes.c_void_p]
+    _create_file.restype = wintypes.HANDLE
+    _flush_file = _kernel32.FlushFileBuffers
+    _flush_file.argtypes = [wintypes.HANDLE]
+    _flush_file.restype = wintypes.BOOL
+    _close_handle = _kernel32.CloseHandle
+    _close_handle.argtypes = [wintypes.HANDLE]
+    _close_handle.restype = wintypes.BOOL
 
 
 def _sync_file(path):
@@ -30,18 +41,62 @@ def _sync_file(path):
         os.fsync(handle.fileno())
 
 
+def sync_directory(path):
+    """Flush a directory entry (best-effort caller may catch OSError)."""
+    path = Path(path)
+    if os.name == "nt":
+        handle = _create_file(str(path), 0x40000000, 7, None, 3, 0x02000000, None)
+        if handle == ctypes.c_void_p(-1).value:
+            raise OSError(ctypes.get_last_error(), "目录刷盘失败", str(path))
+        try:
+            if not _flush_file(handle):
+                raise OSError(ctypes.get_last_error(), "目录刷盘失败", str(path))
+        finally:
+            _close_handle(handle)
+    else:
+        directory = os.open(str(path), os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def sync_directory_best_effort(path):
+    try:
+        sync_directory(path)
+        return True
+    except OSError:
+        return False
+
+
 def _replace_durable(source, target):
     """Publish bytes with a durable rename, not just a page-cache rename."""
+    target = Path(target)
     if os.name == "nt":
         if not _move_file(str(source), str(target), 0x1 | 0x8):
             raise OSError(ctypes.get_last_error(), "归档对象持久化替换失败", str(target))
     else:
         os.replace(source, target)
-        directory = os.open(str(Path(target).parent), os.O_RDONLY)
+    # Make the new object's bucket and, for a newly created bucket, its
+    # objects/ parent entry durable as well.  A filesystem that cannot flush
+    # directory handles still keeps the file-data guarantee.
+    sync_directory_best_effort(target.parent)
+    if target.parent.parent != target.parent:
+        sync_directory_best_effort(target.parent.parent)
+
+
+def remove_objects(repo, digests):
+    """Best-effort removal for objects installed by an aborted transaction."""
+    removed = 0
+    for digest in digests:
         try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+            path = object_path(Path(repo), digest)
+            if path.is_file() and not path.is_symlink():
+                path.unlink()
+                removed += 1
+        except OSError:
+            pass
+    return removed
 
 
 def clean_temporary(repo):

@@ -110,7 +110,8 @@ class WslCase(Workspace):
         self.assertFalse(self.cli("trace", digest(b"abc"))["matches"])
 
     def test_wsl_rejects_relative_paths_without_launching(self):
-        self.cli("snapshot", "demo", "--wsl", "Ubuntu", "--label", "bad", code=1)
+        data = self.cli("snapshot", "demo", "--wsl", "Ubuntu", "--label", "bad", code=1)
+        self.assertIn("Linux 绝对路径", data["error"])
         self.assertFalse(self.repo.exists())
 
     def test_mounted_archive_and_mixed_case_host_path_cannot_overlap(self):

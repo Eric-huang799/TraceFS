@@ -193,13 +193,7 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
             # The catalog transaction rolled back.  Remove the objects this
             # cancelled/failed snapshot installed so it does not grow the
             # library silently.  The maintenance lock excludes other writers.
-            for digest in created:
-                path = store.object_path(repo, digest)
-                try:
-                    if path.is_file() and not path.is_symlink():
-                        path.unlink()
-                except OSError:
-                    pass
+            store.remove_objects(repo, created)
             raise
 
 
@@ -312,6 +306,11 @@ def snapshot_info(db, label):
 
 
 def rename_snapshot(db, label, new_label, *, repo=None):
+    if repo is None:
+        row = db.execute("PRAGMA database_list").fetchone()
+        path = row[2] if row else ""
+        if path:
+            repo = Path(path).resolve().parent
     with (maintenance(repo) if repo is not None else nullcontext()):
         return _rename_snapshot(db, label, new_label)
 
@@ -337,6 +336,7 @@ def _rename_snapshot(db, label, new_label):
 def _vacuum(path):
     connection = sqlite3.connect(path)
     try:
+        connection.execute("PRAGMA synchronous=FULL")
         connection.execute("VACUUM")
     finally:
         connection.close()
@@ -361,7 +361,8 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
             exclusive = _exclusive_contents(db, sid)
             planned = sum(row["size"] for row in exclusive if row["archived"])
             if dry_run:
-                return dict(label=label, deleted=False, dry_run=True, files=info["files"],
+                return dict(label=label, deleted=False, snapshot_removed=False, needs_gc=False,
+                            dry_run=True, files=info["files"],
                             unique=info["unique"], reclaimable=info["reclaimable"], planned=planned,
                             objects=len([row for row in exclusive if row["archived"]]),
                             keep_objects=keep_objects, info=info)
@@ -406,7 +407,8 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
                 failed.append(dict(sha256=row["sha256"], error=str(exc)))
         removed_set = set(removed)
         freed = sum(row["size"] for row in exclusive if row["sha256"] in removed_set)
-        result = dict(label=label, deleted=True, dry_run=False, files=info["files"],
+        result = dict(label=label, deleted=not cancelled, snapshot_removed=True,
+                      needs_gc=cancelled, dry_run=False, files=info["files"],
                       unique=info["unique"], reclaimable=info["reclaimable"], freed=freed,
                       objects=len(removed), failed=failed, keep_objects=keep_objects, info=info,
                       cancelled=cancelled)
@@ -415,7 +417,10 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
         if vacuum:
             if progress is not None:
                 progress("vacuum", "正在压缩数据库…", 0, 0)
-            _vacuum(repo / "catalog.sqlite3")
+            try:
+                _vacuum(repo / "catalog.sqlite3")
+            except sqlite3.Error as exc:
+                result["vacuum_error"] = str(exc)[:200]
         return result
 
 
