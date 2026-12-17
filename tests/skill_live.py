@@ -12,6 +12,7 @@ import time
 
 from tracefs import bundled
 from winbuild.check_assets import generate
+from tracefs.version import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -81,7 +82,7 @@ def check(args, temp):
             index.close()
         checkpoints.extend(["--gallery", gallery])
     run(*checkpoints)
-    assert run("status")["version"] == "1.1.1"
+    assert run("status")["version"] == VERSION
     catalog = repo / "catalog.sqlite3"
     sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     snapshot = sha(catalog)

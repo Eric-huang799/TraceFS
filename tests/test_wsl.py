@@ -56,6 +56,23 @@ class WslCase(Workspace):
             self.assertFalse(db.execute("SELECT 1 FROM snapshots WHERE label='cancelled'")
                              .fetchone())
 
+    def test_cancel_removes_new_wsl_objects(self):
+        from tracefs import store, wsl
+        from tracefs.ops import OperationCancelled
+        raw = b"a"
+        wire = (line(root="/tmp/q") + line(path="a", size=1, saved=True) + raw
+                + line(sha256=digest(raw)) + line(done=True))
+        cancel = threading.Event()
+
+        def stop_after_one(stage, message, done=0, total=0):
+            if stage == "scan" and done >= 1:
+                cancel.set()
+
+        with self.assertRaises(OperationCancelled):
+            wsl.receive(self.repo, io.BytesIO(wire), "cancelled", "wsl:Ubuntu", 1024,
+                        None, lambda: None, progress=stop_after_one, cancel=cancel)
+        self.assertFalse(store.object_path(self.repo, digest(raw)).exists())
+
     def test_linux_worker_with_raw_binary_and_index_only(self):
         raw = bytes(range(256))*5000 + b"\n\x1a\x00"
         (self.src / "测试.bin").write_bytes(raw)

@@ -5,7 +5,7 @@ whether to reuse an existing Miniconda/Anaconda interpreter or install the
 portable runtime before any torch environment exists.
 
 Resolution order for normal use (no probing, cheap file checks only):
-    TRACEFS_VISUAL_PYTHON -> saved config -> portable runtime -> conda bases
+    TRACEFS_VISUAL_PYTHON -> saved config -> conda bases/named envs -> portable runtime
 
 Installation order (when the user confirms a download):
     env -> saved config -> usable conda env -> existing portable runtime ->
@@ -34,16 +34,32 @@ MODEL_NAME = "Qwen3-VL-Embedding-2B"
 CONFIG_NAME = "visual-runtime.json"
 RUNTIME_DIR = Path("runtime") / "visual-py312"
 CHUNK = 8 * 1024 * 1024
-TIMEOUT = 120
+PROBE_TIMEOUT = 120
+DOWNLOAD_TIMEOUT = 120
 
-_PROBE = """import json
+_PROBE = """import json, sys
 try:
+    if sys.version_info < (3, 11):
+        raise RuntimeError("需要 Python 3.11 或更高版本，当前是 %d.%d" % sys.version_info[:2])
     import torch, torchvision, transformers, numpy
     import PIL, safetensors
     from transformers import Qwen3VLModel, Qwen3VLProcessor
     from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLPreTrainedModel
+    def ver(value):
+        out=[]
+        for piece in value.split("+",1)[0].split("."):
+            try:
+                out.append(int(piece))
+            except ValueError:
+                break
+        return tuple(out)
+    if ver(torch.__version__)[:1] < (2,):
+        raise RuntimeError("需要 PyTorch 2.0 或更高版本")
+    if ver(transformers.__version__)[:2] < (4,57):
+        raise RuntimeError("需要 Transformers 4.57 或更高版本")
     gpu = bool(torch.cuda.is_available())
-    info = {"ok": True, "torch": torch.__version__, "transformers": transformers.__version__,
+    info = {"ok": True, "python": ".".join(map(str, sys.version_info[:3])),
+            "torch": torch.__version__, "transformers": transformers.__version__,
             "cuda": gpu, "device": torch.cuda.get_device_name(0) if gpu else "CPU"}
 except Exception as exc:
     info = {"ok": False, "error": str(exc)[:200]}
@@ -104,6 +120,55 @@ def write_config(home, *, python, models, source="", device=""):
         "checked": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     target = home / CONFIG_NAME
+    temporary = target.with_suffix(target.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    temporary.replace(target)
+    return payload
+
+
+VERIFY_NAME = "visual-verify.json"
+
+
+def verification_key(python):
+    python = Path(python)
+    try:
+        stat = python.stat()
+    except OSError:
+        return None
+    return {"python": str(python), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+
+
+def cached_verification(home, python):
+    """Return the last probe record only if the interpreter file is unchanged."""
+    target = Path(home) / VERIFY_NAME
+    try:
+        data = json.loads(target.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return None
+    key = verification_key(python)
+    if not key or not isinstance(data, dict):
+        return None
+    if all(data.get(name) == value for name, value in key.items()):
+        return data
+    return None
+
+
+def remember_verification(home, python, info):
+    home = Path(home)
+    home.mkdir(parents=True, exist_ok=True)
+    key = verification_key(python) or {"python": str(python)}
+    payload = {
+        **key,
+        "ok": bool(info.get("ok")),
+        "error": str(info.get("error", ""))[:200],
+        "python_version": info.get("python", ""),
+        "torch": info.get("torch", ""),
+        "transformers": info.get("transformers", ""),
+        "cuda": bool(info.get("cuda")),
+        "device": info.get("device", ""),
+        "checked": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    target = home / VERIFY_NAME
     temporary = target.with_suffix(target.suffix + ".tmp")
     temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     temporary.replace(target)
@@ -199,7 +264,7 @@ def portable_pythons(home):
             yield path
 
 
-def probe(python, timeout=TIMEOUT, temp=None, cancel=None):
+def probe(python, timeout=PROBE_TIMEOUT, temp=None, cancel=None):
     """Run the interpreter once and report whether the worker's imports work."""
     if cancel is not None and cancel.is_set():
         raise SetupCancelled("已取消")
@@ -269,12 +334,17 @@ def choose_python(home, *, report=None, cancel=None):
         if info.get("ok"):
             return Path(saved), "saved", info
     report("check", "正在检测已有的 Miniconda/Anaconda 环境…")
+    deadline = time.monotonic() + PROBE_TIMEOUT
     for path in conda_pythons():
         _stop(cancel)
         if not path.is_file():
             continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 1:
+            report("check", "已有环境检测已超时，继续后续步骤…")
+            break
         report("check", f"正在检测已有环境：{path}")
-        info = probe(path, temp=temp, cancel=cancel)
+        info = probe(path, temp=temp, cancel=cancel, timeout=min(PROBE_TIMEOUT, remaining))
         if info.get("ok"):
             return path, "conda", info
         _stop(cancel)
@@ -282,8 +352,12 @@ def choose_python(home, *, report=None, cancel=None):
         _stop(cancel)
         if not path.is_file():
             continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 1:
+            report("check", "已有环境检测已超时，继续后续步骤…")
+            break
         report("check", "正在检测已有的便携运行时…")
-        info = probe(path, temp=temp, cancel=cancel)
+        info = probe(path, temp=temp, cancel=cancel, timeout=min(PROBE_TIMEOUT, remaining))
         if info.get("ok"):
             return path, "portable", info
         _stop(cancel)
@@ -367,39 +441,29 @@ def runtime_state(home=None):
     """Cheap resolution shared by status checks and worker start."""
     home = Path(home) if home else default_home()
     config = read_config(home)
-    python, source, verified = None, "", False
+    python, source = None, ""
     explicit = (os.environ.get("TRACEFS_VISUAL_PYTHON") or "").strip()
     if explicit:
-        python, source, verified = Path(explicit), "env", True
+        python, source = Path(explicit), "env"
     else:
         saved = config.get("python")
         if saved and Path(saved).is_file():
-            python, source, verified = Path(saved), "saved", True
+            python, source = Path(saved), "saved"
         if python is None:
-            fallback = None
-            for path in portable_pythons(home):
-                if not path.is_file():
-                    continue
-                if fallback is None:
-                    fallback = path
-                if packages_present(path, user=False):
-                    python, source, verified = path, "portable", True
-                    break
-            if python is None and fallback is not None:
-                python, source = fallback, "portable"
-        if python is None:
-            fallback = None
-            for base in conda_bases():
-                path = _python(base)
-                if not path.is_file():
-                    continue
-                if fallback is None:
-                    fallback = path
-                if packages_present(path, user=True):
-                    python, source, verified = path, "conda", True
-                    break
-            if python is None and fallback is not None:
-                python, source = fallback, "conda"
+            conda_candidates = [path for path in conda_pythons() if path.is_file()]
+            portable_candidates = [path for path in portable_pythons(home) if path.is_file()]
+            conda_ok = next((path for path in conda_candidates
+                             if packages_present(path, user=True)), None)
+            portable_ok = next((path for path in portable_candidates
+                                if packages_present(path, user=False)), None)
+            if conda_ok is not None:
+                python, source = conda_ok, "conda"
+            elif portable_ok is not None:
+                python, source = portable_ok, "portable"
+            elif conda_candidates:
+                python, source = conda_candidates[0], "conda"
+            elif portable_candidates:
+                python, source = portable_candidates[0], "portable"
     models = None
     for candidate in model_candidates(home):
         if model_files_present(candidate):
@@ -412,8 +476,12 @@ def runtime_state(home=None):
                 break
     if models is None:
         models = home / "models" / MODEL_NAME
+    record = cached_verification(home, python) if python is not None else None
+    verified = bool(record and record.get("ok"))
+    checked = record is not None
+    verify_error = "" if verified else ((record or {}).get("error", "") if checked else "")
     return {"python": python or Path(""), "models": models, "source": source,
-            "verified": verified}
+            "verified": verified, "checked": checked, "verify_error": verify_error}
 
 
 def model_files_present(path):
@@ -493,7 +561,7 @@ def fetch(url, part, size, expected, *, cancel=None, progress=None, attempts=5):
             request = urllib.request.Request(url, headers={"User-Agent": "TraceFS-model-downloader/1.0"})
             if start:
                 request.add_header("Range", f"bytes={start}-")
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response:
                 status = getattr(response, "status", None) or 200
                 if status == 206:
                     mode, offset = "ab", start
@@ -501,11 +569,21 @@ def fetch(url, part, size, expected, *, cancel=None, progress=None, attempts=5):
                     mode, offset = "wb", 0
                 else:
                     raise ValueError(f"unexpected HTTP {status}")
+                length = response.headers.get("Content-Length")
+                if length is not None:
+                    try:
+                        length = int(length)
+                    except ValueError:
+                        length = None
+                if length is not None and offset + length != size:
+                    raise ValueError(f"服务器响应大小不符合预期：{offset + length}，应为 {size}")
                 done = offset
                 last = 0.0
                 with part.open(mode) as out:
                     while block := response.read(CHUNK):
                         _stop(cancel)
+                        if done + len(block) > size:
+                            raise ValueError("下载内容超过预期大小")
                         out.write(block)
                         done += len(block)
                         now = time.monotonic()
@@ -570,11 +648,11 @@ def install_runtime(home, runtime, *, report=None, cancel=None):
     _stop(cancel)
     report("extract", "正在解压便携运行时…")
     safe_extract(part, directory)
-    part.unlink(missing_ok=True)
     python = _python(directory / "python")
     info = probe(python, temp=home / "tmp", cancel=cancel)
     if not info.get("ok"):
         raise RuntimeError("便携运行时导入检查失败：" + str(info.get("error", ""))[:200])
+    part.unlink(missing_ok=True)
     return python, info
 
 
@@ -615,16 +693,18 @@ def download_model(target, manifest, *, report=None, cancel=None):
             _stop(cancel)
             report("model", f"正在合并视觉模型文件：{name}", done, total)
             temporary = target / (name + ".assembling")
-            with temporary.open("wb") as out:
-                for path in paths:
-                    with path.open("rb") as stream:
-                        while block := stream.read(CHUNK):
-                            _stop(cancel)
-                            out.write(block)
-            if temporary.stat().st_size != meta["size"] or sha256_file(temporary, cancel) != meta["sha256"]:
+            try:
+                with temporary.open("wb") as out:
+                    for path in paths:
+                        with path.open("rb") as stream:
+                            while block := stream.read(CHUNK):
+                                _stop(cancel)
+                                out.write(block)
+                if temporary.stat().st_size != meta["size"] or sha256_file(temporary, cancel) != meta["sha256"]:
+                    raise RuntimeError(f"{name} 拼接后校验失败")
+                temporary.replace(dest)
+            finally:
                 temporary.unlink(missing_ok=True)
-                raise RuntimeError(f"{name} 拼接后校验失败")
-            temporary.replace(dest)
             for path in paths:
                 path.unlink(missing_ok=True)
             report("model", f"视觉模型已就绪：{name}", done, total)
@@ -665,6 +745,7 @@ def install(home, *, report=None, cancel=None):
         model = target
     device = "cuda" if info.get("cuda") else "cpu"
     write_config(home, python=python, models=model, source=source, device=device)
+    remember_verification(home, python, info)
     report("done", "视觉环境已就绪")
     return {"python": python, "models": model, "source": source, "device": device,
             "torch": info.get("torch", ""), "transformers": info.get("transformers", "")}

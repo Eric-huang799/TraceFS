@@ -52,10 +52,11 @@ class AgentScope:
         if self.repo and not (self.repo / "catalog.sqlite3").is_file():
             raise ValueError("--repo 需要指向包含 catalog.sqlite3 的归档库")
         self.temp = self.disk = self.visual = None
-        self.lock = threading.Lock()
+        self._disk_lock = threading.Lock()
+        self._visual_lock = threading.Lock()
 
     def close(self):
-        with self.lock:
+        with self._disk_lock, self._visual_lock:
             if self.visual:
                 self.visual.close()
             if self.disk:
@@ -69,8 +70,13 @@ class AgentScope:
             raise ValueError("未授权文件搜索")
         directory(self.folder)
         if not self.disk:
-            self.temp = tempfile.TemporaryDirectory(prefix="tracefs-agent-")
-            self.disk = DiskIndex(Path(self.temp.name), [self.folder])
+            temporary = tempfile.TemporaryDirectory(prefix="tracefs-agent-")
+            try:
+                disk = DiskIndex(Path(temporary.name), [self.folder])
+            except Exception:
+                temporary.cleanup()
+                raise
+            self.temp, self.disk = temporary, disk
         until = time.monotonic() + 8
         while not self.disk.status()["ready"] and time.monotonic() < until:
             time.sleep(.08)
@@ -99,6 +105,8 @@ class AgentScope:
         while (state := session.status())["searching"]:
             if time.monotonic() >= until:
                 session.close()
+                if self.visual is session:
+                    self.visual = None
                 raise ValueError("视觉搜索超时，请检查本机模型配置")
             time.sleep(.05)
         result = session.dispatch("result")
@@ -150,5 +158,10 @@ class AgentScope:
                     sha256=digest, versions=len(rows), successful_runs=len(runs))
 
     def invoke(self, operation, **kwargs):
-        with self.lock:
+        name = getattr(operation, "__name__", "")
+        lock = (self._disk_lock if name == "files"
+                else self._visual_lock if name == "images" else None)
+        if lock is None:
+            return operation(**kwargs)
+        with lock:
             return operation(**kwargs)

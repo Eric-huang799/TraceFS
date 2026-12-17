@@ -1,4 +1,4 @@
-# TraceFS 1.1.1 · 本地视觉搜图和运行追溯
+# TraceFS 1.1.2 · 本地视觉搜图和运行追溯
 
 Windows x64　·　2026-12-17
 
@@ -22,7 +22,7 @@ Windows x64　·　2026-12-17
 
 随后查找并校验已有的 `Qwen3-VL-Embedding-2B` 模型（11 个文件，共 4,271,028,116 字节）；没有完整模型时下载 4.27 GB 权重。下载可取消、可断点续传。选定的解释器和模型目录保存在 `%LOCALAPPDATA%\TraceFS\visual-runtime.json`。安装位置为 `%LOCALAPPDATA%\TraceFS\runtime\visual-py312\python\python.exe` 与 `%LOCALAPPDATA%\TraceFS\models\Qwen3-VL-Embedding-2B`；程序目录旁已有模型或运行时也会被复用。
 
-探测顺序为：`TRACEFS_VISUAL_PYTHON` → 已保存配置 → 可用 conda 环境 → 已有便携运行时 → 下载。`TRACEFS_VISUAL_PYTHON` 需指向 Python 3.11+ 的解释器，且能导入 torch、torchvision、transformers、Pillow、NumPy、safetensors 与 Qwen3VL 相关类。也可用 `TRACEFS_MODELS` 指向含 `Qwen3-VL-Embedding-2B` 的父目录，或用 `TRACEFS_VL_DIR` 直接指向模型目录；`TRACEFS_MODEL_BASE_URL`、`TRACEFS_RUNTIME_BASE_URL` 可把下载源换成镜像。
+探测顺序为：`TRACEFS_VISUAL_PYTHON` → 已保存配置 → 可用 conda 环境 → 已有便携运行时 → 下载。`TRACEFS_VISUAL_PYTHON` 需指向 Python 3.11+ 的解释器，且能导入 torch（2.0+）、torchvision、transformers（4.57+）、Pillow、NumPy、safetensors 与 Qwen3VL 相关类。也可用 `TRACEFS_MODELS` 指向含 `Qwen3-VL-Embedding-2B` 的父目录，或用 `TRACEFS_VL_DIR` 直接指向模型目录；`TRACEFS_MODEL_BASE_URL`、`TRACEFS_RUNTIME_BASE_URL` 可把下载源换成镜像。
 
 本机验证环境为 Python 3.12.7、PyTorch 2.11.0+cu128、Transformers 4.57.6、Pillow 11.3.0、NumPy 2.4.6。环境需包含与 PyTorch 匹配的 torchvision、safetensors 以及 Transformers 依赖。CUDA 可用时优先使用显卡，否则使用 CPU；便携运行时只提供 CPU 版本。使用系统本地安装的 Python 包，建议仅指定可信的解释器和环境。
 

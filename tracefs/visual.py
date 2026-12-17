@@ -12,7 +12,7 @@ import threading
 from . import store
 from .disk import epoch
 from .picture_formats import EXTENSIONS, picture_filter
-from .visual_install import model_files_present, runtime_state
+from .visual_install import model_files_present, probe, remember_verification, runtime_state
 
 
 def local(path):
@@ -45,6 +45,8 @@ class VisualSession:
         self.data=dict(busy=False,searching=False,loaded=False,phase="",progress={},info={},error="")
         self.setup=dict(busy=False,stage="",message="",done=0,total=0,error="",source="")
         self.setup_cancel=None
+        self._verifying=False
+        self.stderr_tail=""
         self.root=self.roots[0] if self.roots else ""
         self.result=self.full=self.resume=None
         if self.root:
@@ -78,8 +80,15 @@ class VisualSession:
         python_ok=py.is_absolute() and py.is_file()
         model_ok=model_files_present(weights)
         verified=bool(state.get("verified"))
+        if (python_ok and model_ok and not verified and state.get("checked") is False
+                and not self.setup.get("busy")):
+            self._start_verify(py)
         with self.lock:
-            if not python_ok and not model_ok:
+            verifying=bool(self._verifying)
+            verify_error=state.get("verify_error","")
+            if verifying and not verified:
+                missing=""
+            elif not python_ok and not model_ok:
                 missing="both"
             elif not python_ok:
                 missing="python"
@@ -91,9 +100,29 @@ class VisualSession:
                 missing=""
             return dict(self.data,root=self.root,roots=self.roots,loading=bool(self.proc and not self.data["loaded"]),
                         available=python_ok and model_ok and verified,missing=missing,
+                        verifying=verifying,verify_error=verify_error,
                         runtime=dict(source=state["source"],python=str(py) if python_ok else "",
                                      models=str(weights),verified=verified),
                         setup=dict(self.setup),model="Qwen3-VL-Embedding-2B")
+
+    def _start_verify(self, python):
+        with self.lock:
+            if self._verifying:
+                return
+            self._verifying=True
+        def run():
+            try:
+                info=probe(python,timeout=60,temp=self.home/"tmp")
+                remember_verification(self.home,python,info)
+            except Exception as exc:
+                try:
+                    remember_verification(self.home,python,{"ok":False,"error":str(exc)[:200]})
+                except Exception:
+                    pass
+            finally:
+                with self.lock:
+                    self._verifying=False
+        threading.Thread(target=run,daemon=True,name="tracefs-visual-verify").start()
 
     def read(self,proc):
         idle=False
@@ -112,15 +141,35 @@ class VisualSession:
                     idle=msg.pop("idle",False)
                     self.data.update(msg)
         finally:
+            base="视觉进程已退出，请检查 Python、PyTorch 和 Transformers 环境；可点击底部「环境配置」重新检测"
+            exited=False
             with self.lock:
                 if self.proc is proc:
                     self.proc=None
                     if not idle and not self.data["error"]:
-                        self.data["error"]="视觉进程已退出，请检查 Python、PyTorch 和 Transformers 环境；可点击底部「环境配置」重新检测"
+                        self.data["error"]=base
+                        exited=True
                     self.data.update(loaded=False,busy=False,searching=False,phase="已释放模型",stage="off")
             proc.stdout.close()
             proc.stdin.close()
             proc.wait()
+            if proc.stderr is not None:
+                proc.stderr.close()
+            if exited and self.stderr_tail:
+                tail=self.stderr_tail.strip().splitlines()[-1][:240]
+                with self.lock:
+                    if self.data.get("error")==base:
+                        self.data["error"]=base+"（"+tail+"）"
+
+    def drain_stderr(self,proc):
+        try:
+            for line in proc.stderr:
+                text=line.decode("utf-8","replace").strip()
+                if text:
+                    with self.lock:
+                        self.stderr_tail=(self.stderr_tail+text+"\n")[-1200:]
+        except (OSError,ValueError):
+            pass
 
     def send(self,action,**args):
         msg=json.dumps(dict(action=action,**args),ensure_ascii=True).encode()+b"\n"
@@ -160,13 +209,15 @@ class VisualSession:
         if frozen:
             ctypes.windll.kernel32.SetDllDirectoryW(None)
             env["PATH"]=os.pathsep.join(str(py.parent/d) for d in ("","Library/bin","DLLs"))+os.pathsep+env["PATH"]
+        self.stderr_tail=""
         try:
             self.proc=subprocess.Popen([str(py),"-B","-P","-X","utf8","-u",str(script)],
-                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,
                 creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),cwd=script.parent)
         finally:
             if frozen:
                 ctypes.windll.kernel32.SetDllDirectoryW(str(sys._MEIPASS))
+        threading.Thread(target=self.drain_stderr,args=(self.proc,),daemon=True).start()
         self.data.update(phase="正在启动视觉进程",error="")
         threading.Thread(target=self.read,args=(self.proc,),daemon=True).start()
         self.send("open",model=str(model),root=self.root,db=str(self.db_path()),read_only=self.read_only)

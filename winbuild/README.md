@@ -1,4 +1,4 @@
-# TraceFS 1.1.1 · Windows x64
+# TraceFS 1.1.2 · Windows x64
 
 ## 直接使用
 
@@ -43,6 +43,18 @@ python -m venv work\agent-env
 ```
 
 输出为 `work\studio\TraceFS-Agent.exe`。桌面程序、Agent、Windows 文件属性和 MCP 握手使用 `tracefs/version.py` 中的版本。使用方式见 [Agent 接入](../docs/agent.md)。
+
+### 发布打包
+
+在两个 EXE 都已生成、且工作树干净时，从项目根目录运行：
+
+```powershell
+python -B -m winbuild.package_release
+```
+
+脚本会先断言 `work\studio` 中同时存在 `TraceFS.exe` 和 `TraceFS-Agent.exe`，再生成 `TraceFS-<版本>-win-x64.zip`、`TraceFS-<版本>-source.zip` 和 `SHA256.txt`，并检查便携包中的两个 EXE 与文档齐全。源码包按 v1.1.0 以来的惯例不含 `skills/`；Skill 的 `connection.py` 仍需要把 `ZIP_SHA` 指向新源码包并把根目录前缀改成新版本。发布文档模板在 `winbuild/package_docs`，便携包的推理/Agent 文档在打包时从 `docs/` 生成并改写链接。
+
+桌面自检额外核对：MCP 开关默认关闭；启用某一范围后生成的配置只含该范围且命令指向与桌面 EXE 同级的 `TraceFS-Agent.exe`；关闭后移除生成的提示词。Agent 的独立门禁仍是 `tests.mcp_live`。
 
 ## 复查
 

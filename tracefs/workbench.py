@@ -13,7 +13,7 @@ import struct
 import threading
 import time
 
-from . import bundled, catalog, collect, search, store, ui_model
+from . import bundled, catalog, collect, mcp_setup, search, store, ui_model
 from .ops import OperationCancelled
 from .version import VERSION
 from .picture_formats import EXTENSIONS, webp_size
@@ -265,7 +265,7 @@ class Session:
         if self.repo is None:
             raise ValueError("请先打开归档库")
         with catalog.catalog(self.repo) as db:
-            return catalog.rename_snapshot(db, label, name)
+            return catalog.rename_snapshot(db, label, name, repo=self.repo)
 
     def deleteSnapshot(self, label, dryRun=False, keepObjects=False, vacuum=False):
         if self.repo is None:
@@ -301,11 +301,11 @@ class Session:
                         cancelled=bool(isinstance(result,dict) and result.get("cancelled"))
                         self.task.update(busy=False,message="已取消" if cancelled else "已完成",
                                          result=result,cancelled=cancelled,done=0,total=0)
-            except OperationCancelled:
+            except OperationCancelled as exc:
                 with self.task_lock:
                     if self.task_cancel is cancel and self.task is not None:
                         self.task.update(busy=False,message="已取消",cancelled=True,
-                                         error="",result=None,done=0,total=0)
+                                         error="",result=getattr(exc,"partial",None),done=0,total=0)
             except Exception as exc:
                 with self.task_lock:
                     if self.task_cancel is cancel and self.task is not None:
@@ -375,6 +375,19 @@ class Session:
 
         return self._start_task("gcPreview",repo,work)
 
+    def mcp(self, action, **args):
+        if action == "status":
+            return mcp_setup.status(self.home)
+        if action == "save":
+            return mcp_setup.save(
+                self.home,
+                enabled=bool(args.get("enabled")),
+                folder=args.get("folder", ""),
+                gallery=args.get("gallery", ""),
+                repo=args.get("repo", ""),
+            )
+        raise ValueError("不支持该 Agent 接入操作")
+
     def ai(self,action,**args):
         if action=="release":
             self.release()
@@ -432,7 +445,7 @@ class Session:
             if msg["op"] not in ("start","demo","open","find","inspect","plan","apply","create","ai","disk","visual",
                                  "snapshotInfo","renameSnapshot","deleteSnapshot","gc",
                                  "createAsync","deleteSnapshotAsync","gcAsync","gcPreviewAsync",
-                                 "taskStatus","cancelTask","restorePlanAsync","restoreApplyAsync"):
+                                 "taskStatus","cancelTask","restorePlanAsync","restoreApplyAsync","mcp"):
                 raise ValueError("不支持该操作")
             data=getattr(self,msg["op"])(**msg.get("args",{}))
             return dict(id=key,data=data)

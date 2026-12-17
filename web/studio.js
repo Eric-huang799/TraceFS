@@ -340,8 +340,10 @@ async function runTask(kind,title){
   const detail=t.total>0?`${t.done} / ${t.total}`:'';
   $('#taskDetail').textContent=detail;
  };
+ let cancelAt=0;
  $('#taskCancel').onclick=async()=>{
   $('#taskCancel').disabled=true;
+  cancelAt=Date.now();
   try{await call('cancelTask')}catch(e){}
   $('#taskMessage').textContent='正在取消…';
  };
@@ -352,6 +354,14 @@ async function runTask(kind,title){
   if(t&&t.kind===kind){
    show(t);
    if(!t.busy){finished=t;break}
+  }
+  if(cancelAt&&Date.now()-cancelAt>10000){
+   $('#taskCancel').hidden=true;
+   $('#taskClose').hidden=false;
+   $('#taskClose').textContent='转到后台';
+   $('#taskMessage').textContent='取消长时间没有响应；任务仍在后台运行。可以转到后台，稍后重新打开归档库查看结果；完成前不能开始新的整理任务。';
+   $('#taskClose').onclick=()=>{mutating=false;sheet.close();notify('任务仍在后台运行；完成后请重新打开归档库查看')};
+   return null;
   }
   await pause(250);
  }
@@ -600,9 +610,41 @@ function density(mode){
 }
 function optionMenu(){
  const selectedMode=localStorage.getItem('density')||'normal';
- if(!menu('options','<p>显示方式</p>'+[['normal','标准三栏'],['compact','紧凑列表'],['wide','大图预览']].map(([value,title])=>`<button data-mode="${value}">${title}<span class="spacer"></span>${value===selectedMode?icon('check'):''}</button>`).join('')+'<hr><button id="pickMore">'+icon('folder')+'打开归档库…</button>'))return;
+ if(!menu('options','<p>显示方式</p>'+[['normal','标准三栏'],['compact','紧凑列表'],['wide','大图预览']].map(([value,title])=>`<button data-mode="${value}">${title}<span class="spacer"></span>${value===selectedMode?icon('check'):''}</button>`).join('')+'<hr><button id="pickMore">'+icon('folder')+'打开归档库…</button><button id="mcpOpen">'+icon('code')+'Agent 接入（MCP）…</button>'))return;
  $$('[data-mode]').forEach(b=>b.onclick=()=>density(b.dataset.mode));
- $('#pickMore').onclick=()=>{libraryMenu();$('#openLib').click()}
+ $('#pickMore').onclick=()=>{libraryMenu();$('#openLib').click()};
+ $('#mcpOpen').onclick=()=>{closeMenu();openMcp()};
+}
+async function openMcp(){
+ try{mcpDialog(await call('mcp',{action:'status'}))}catch(e){showError(e)}
+}
+function mcpDialog(s){
+ const row=(id,title,hint,value)=>{
+  const path=esc(value||'');
+  return `<label class="mcpCheck"><input id="${id}On" type="checkbox" ${value?'checked':''}>${title}<span class="hint">${hint}</span></label><div class="formInput"><input id="${id}" spellcheck="false" autocomplete="off" value="${path}" placeholder="选择或填写绝对路径"><button data-dir="${id}" title="选择授权目录">选择…</button></div>`
+ };
+ const prompt=s.prompt?`<p class="dim">把下面的提示词粘贴给你自己的 Agent，由它按自己的客户端格式完成接入；TraceFS 不会写入任何客户端配置，也不会监听端口。</p><textarea id="mcpPrompt" readonly>${esc(s.prompt)}</textarea><div class="buttons" style="margin-top:8px"><button class="secondary" id="mcpCopy">${icon('copy')}复制提示词</button><button class="secondary" id="mcpCopyConfig">复制配置 JSON</button></div>`:'<p class="dim">当前关闭：不会在本机生成 MCP 提示词或配置片段。勾选开关、选择范围并保存后才会生成。</p>';
+ modal('Agent 接入（MCP）',`<p class="dim">默认关闭。开启后只在本机生成 MCP 接入提示词和配置片段，不自动改动任何客户端配置，也不注册系统服务或开放网络端口。</p>
+ <label class="mcpCheck"><input id="mcpEnabled" type="checkbox" ${s.enabled?'checked':''}>启用 Agent 接入（MCP）</label>
+ <div class="pathList"><div>Agent：${esc(s.agent_exe)}</div><div>共享 Skill 授权：${esc(s.scopes_file)}</div><div class="dim">授权范围会同时写入 Skill 的 scopes.json；MCP 与 Skill 共用这些范围。</div></div>
+ ${row('mcpFolder','文件夹（--folder，查找文件名）','tracefs_find_files',s.scopes.folder)}
+ ${row('mcpGallery','图库（--gallery，视觉搜图）','tracefs_search_images',s.scopes.gallery)}
+ ${row('mcpRepo','归档库（--repo，查询与追溯）','tracefs_search_archive、tracefs_trace_output',s.scopes.repo)}
+ ${prompt}`,'<button class="primary" id="submit">保存</button>');
+ bindPickers();
+ ['mcpFolder','mcpGallery','mcpRepo'].forEach(id=>{
+  const field=$('#'+id);
+  field.oninput=()=>{if(field.value.trim())$('#'+id+'On').checked=true};
+ });
+ if($('#mcpCopy'))$('#mcpCopy').onclick=()=>copy(s.prompt,'接入提示词已复制');
+ if($('#mcpCopyConfig'))$('#mcpCopyConfig').onclick=()=>copy(s.config,'MCP 配置已复制');
+ $('#submit').onclick=()=>locked(async()=>{
+  const folder=$('#mcpFolderOn').checked?val('mcpFolder'):'';
+  const gallery=$('#mcpGalleryOn').checked?val('mcpGallery'):'';
+  const repo=$('#mcpRepoOn').checked?val('mcpRepo'):'';
+  const next=await call('mcp',{action:'save',enabled:$('#mcpEnabled').checked,folder,gallery,repo});
+  mcpDialog(next);
+ });
 }
 async function selectFile(path){
  if(!path||!state.db)return;
@@ -800,10 +842,16 @@ async function diagnostics(){
   $('#diskArchive').click();await until('#same');
   assert(!state.disk&&state.total===2,'back to archive by content');
   await changeLibrary('demo');
+  const mcp0=await call('mcp',{action:'status'});
+  assert(mcp0.enabled===false,'MCP default off');
+  const mcpOn=await call('mcp',{action:'save',enabled:true,repo:state.db.repo});
+  assert(mcpOn.enabled&&mcpOn.config.includes('TraceFS-Agent.exe')&&mcpOn.config.includes('--repo')&&!mcpOn.config.includes('--folder'),'MCP prompt and scope');
+  const mcpOff=await call('mcp',{action:'save',enabled:false,repo:state.db.repo});
+  assert(!mcpOff.enabled&&mcpOff.prompt==='','MCP disable');
   const visualRoot=await call('visual',{action:'testRoot'});
   const visual=visualRoot?await checkVisual(visualRoot,assert,delay):null;
   await call('finished',{ok:true,version:state.db.version,returnToResults:true,versions:state.total,width:innerWidth,height:innerHeight,restored:3,matched:2,disk:true,
-   webp:true,formatMenu:true,emptyFormat:true,webpModel:testOptions.get('ai')==='1',visual})
+   webp:true,formatMenu:true,emptyFormat:true,webpModel:testOptions.get('ai')==='1',visual,mcp:true})
  }catch(e){await call('finished',{ok:false,reason:errorMsg(e),stack:e.stack,detail:$('#sheet .error')?.textContent||$('#toast').textContent})}
 }
 async function start(){

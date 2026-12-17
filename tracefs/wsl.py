@@ -31,7 +31,7 @@ def read(stream):
     return obj
 
 
-def receive_object(repo, stream, size, saved, cancel=None):
+def receive_object(repo, stream, size, saved, cancel=None, created=None):
     temp = data = None
     try:
         if saved and size <= store.BLOCK:
@@ -56,7 +56,8 @@ def receive_object(repo, stream, size, saved, cancel=None):
         if saved:
             if data is not None and hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError("WSL 内容摘要不一致")
-            store.install(repo, temp, digest, data)
+            if store.install(repo, temp, digest, data) and created is not None:
+                created.add(digest)
         return digest
     finally:
         if temp:
@@ -78,7 +79,7 @@ def receive(repo, stream, label, env, limit, job, finish, expected_root=None,
             raise ValueError("WSL 运行记录与请求不符")
         job.update(observed)
 
-    def entries():
+    def entries(created):
         count = total = 0
         last = 0.0
         while True:
@@ -92,7 +93,7 @@ def receive(repo, stream, label, env, limit, job, finish, expected_root=None,
             if (not name or any(p in ("", ".", "..") for p in name.split("/"))
                     or type(size) is not int or size < 0 or saved is not (size <= limit)):
                 raise ValueError("WSL 文件条目不合法")
-            digest = receive_object(repo, stream, size, saved, cancel=cancel)
+            digest = receive_object(repo, stream, size, saved, cancel=cancel, created=created)
             count += 1
             total += size
             if progress is not None and time.monotonic() - last >= 0.4:
@@ -106,7 +107,18 @@ def receive(repo, stream, label, env, limit, job, finish, expected_root=None,
             raise ValueError("WSL 挂载目录映射无效")
         from .collect import separate
         separate(repo.resolve(),Path(host).resolve())
-    return catalog.publish(repo, root, label, env, entries(), job, host)
+    created = set()
+    try:
+        return catalog.publish(repo, root, label, env, entries(created), job, host)
+    except BaseException:
+        for digest in created:
+            try:
+                path = store.object_path(repo, digest)
+                if path.is_file() and not path.is_symlink():
+                    path.unlink()
+            except OSError:
+                pass
+        raise
 
 
 def running():

@@ -36,7 +36,7 @@ class SetupTests(unittest.TestCase):
             "PATH": "",
         }
 
-    def test_runtime_state_prefers_env_saved_portable_then_conda(self):
+    def test_runtime_state_prefers_env_saved_then_conda_then_portable(self):
         home = self.tmp / "home"
         home.mkdir()
         base = self.tmp / "program-base"
@@ -63,6 +63,21 @@ class SetupTests(unittest.TestCase):
             state = vi.runtime_state(home2)
             self.assertEqual(state["python"], conda)
             self.assertEqual(state["source"], "conda")
+
+    def test_runtime_state_prefers_conda_over_portable(self):
+        home = self.tmp / "home-order"
+        home.mkdir()
+        conda = self.program / "anaconda3" / "python.exe"
+        conda.parent.mkdir(parents=True)
+        conda.write_bytes(b"")
+        base = self.tmp / "program-order"
+        portable = vi._python(base / vi.RUNTIME_DIR / "python")
+        portable.parent.mkdir(parents=True)
+        portable.write_bytes(b"")
+        with patch.object(vi, "program_base", lambda: base), \
+                patch.dict(os.environ, self.env, clear=True):
+            state = vi.runtime_state(home)
+        self.assertEqual((state["python"], state["source"]), (conda, "conda"))
 
     def test_runtime_state_finds_models_from_env_program_or_home(self):
         home = self.tmp / "home"
@@ -374,12 +389,45 @@ class SetupTests(unittest.TestCase):
         with patch.object(vi, "program_base", lambda: empty), \
                 patch.dict(os.environ, env, clear=True):
             state = vi.runtime_state(home)
-            self.assertEqual((state["source"], state["verified"]), ("conda", False))
+            self.assertEqual((state["source"], state["verified"], state["checked"]),
+                             ("conda", False, False))
             site = conda.parent / "Lib" / "site-packages"
             for name in ("torch", "torchvision", "transformers", "PIL", "numpy", "safetensors"):
                 (site / name).mkdir(parents=True)
             (site / "transformers" / "models" / "qwen3_vl").mkdir(parents=True)
-            self.assertTrue(vi.runtime_state(home)["verified"])
+            # Package directories alone are not a real import probe.
+            self.assertFalse(vi.runtime_state(home)["verified"])
+            vi.remember_verification(home, conda, {"ok": True, "python": "3.12"})
+            state = vi.runtime_state(home)
+            self.assertTrue(state["verified"])
+            self.assertTrue(state["checked"])
+
+    def test_status_starts_background_verification(self):
+        home = self.tmp / "profile-verify"
+        home.mkdir()
+        python = self.tmp / "python.exe"
+        python.write_bytes(b"")
+        state = {"python": python, "models": self.tmp / "model", "source": "conda",
+                 "verified": False, "checked": False}
+        gate = threading.Event()
+
+        def fake_probe(path, timeout=60, temp=None):
+            gate.wait(2)
+            return {"ok": True, "python": "3.12"}
+
+        session = VisualSession(home)
+        with patch("tracefs.visual.runtime_state", return_value=state), \
+                patch("tracefs.visual.model_files_present", return_value=True), \
+                patch("tracefs.visual.probe", side_effect=fake_probe), \
+                patch("tracefs.visual.remember_verification") as remember:
+            current = session.status()
+            self.assertTrue(current["verifying"])
+            self.assertFalse(current["available"])
+            gate.set()
+            deadline = time.time() + 3
+            while session._verifying and time.time() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(remember.called)
 
     def test_status_requires_verified_environment(self):
         home = self.tmp / "profile"

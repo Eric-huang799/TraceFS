@@ -418,11 +418,12 @@ def serve():
     last=0
     background=False
     touched=time.monotonic()
+    vision_blocked=False
     while True:
         now=time.monotonic()
         deadline=touched+LANGUAGE_IDLE_SECONDS
         vision=encoder is not None and encoder.stage in ("vision","standard")
-        if vision:
+        if vision and not vision_blocked and encoder.can_trim():
             deadline=min(deadline,encoder.last_visual+VISION_IDLE_SECONDS)
         if background and (vision or encoder is None or encoder.stage=="index"):
             deadline=now
@@ -435,6 +436,11 @@ def serve():
                             continue
                     except (RuntimeError,ValueError,AttributeError,OSError):
                         pass
+                    # CPU and non-BF16 CUDA cannot release only the vision weights.
+                    # Keep the process until the normal 60-second language idle
+                    # deadline instead of reloading the whole model after 15s.
+                    vision_blocked=True
+                    continue
                 emit(idle=True)
                 break
             try:

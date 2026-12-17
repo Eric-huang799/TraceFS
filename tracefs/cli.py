@@ -6,6 +6,7 @@ import sys
 
 from . import catalog, collect, store
 from .experiment import declaration, run_python
+from .ops import OperationCancelled
 from .record import history, record
 from .search import search
 from .restore import restore
@@ -134,7 +135,7 @@ def execute(args):
         if args.cmd == "info":
             return catalog.snapshot_info(db, args.label)
         if args.cmd == "rename":
-            return catalog.rename_snapshot(db, args.label, args.new_label)
+            return catalog.rename_snapshot(db, args.label, args.new_label, repo=repo)
         if args.cmd == "search":
             return search(db, args.expression, args.latest, args.count, args.limit, args.offset)
         if args.cmd == "record":
@@ -264,6 +265,12 @@ def main():
     args = parser().parse_args()
     try:
         data = execute(args)
+    except OperationCancelled as exc:
+        data = dict(exc.partial or {})
+        data["cancelled"] = True
+        data["error"] = "已取消"
+    except KeyboardInterrupt:
+        data = {"error": "已取消"}
     except (ValueError, OSError, sqlite3.Error) as exc:
         data = {"error": str(exc)}
     if args.json:

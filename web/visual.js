@@ -43,9 +43,9 @@ async function openVisual(initial=''){
  };
  function display(s){
   last=s;
-  const p=s.progress||{},stats=s.info||{},pending=s.searching||!!waiting,setup=s.setup||{},setting=!!setup.busy;
+  const p=s.progress||{},stats=s.info||{},pending=s.searching||!!waiting,setup=s.setup||{},setting=!!setup.busy,verifying=!!s.verifying;
   if(setup.stage==='done'&&s.available)envPanel=false;
-  const showSetup=!s.available||setting||setup.stage==='error'||setup.stage==='cancelled'||envPanel;
+  const showSetup=setting||setup.stage==='error'||setup.stage==='cancelled'||envPanel||(!s.available&&!verifying);
   $('#vlSetup').hidden=!showSetup;
   $('#vlEnv').hidden=setting;
   if(showSetup){
@@ -60,8 +60,9 @@ async function openVisual(initial=''){
    else if(setup.stage==='error')line='配置失败：'+(setup.error||'未知错误');
    else if(setup.stage==='cancelled')line=setup.message||'已取消';
    else if(s.available)line=`当前环境：${sourceNames[s.runtime?.source]||'已检测'}。重新检测会优先复用可用环境，缺少模型时才下载。`;
-   else line=s.missing==='python'||s.missing==='env'?'缺少可用的视觉运行环境。':
-     s.missing==='both'?'缺少视觉模型与运行环境。':'缺少视觉模型。';
+   else if(s.missing==='python'||s.missing==='env'){
+     line='缺少可用的视觉运行环境。'+(s.verify_error?' '+s.verify_error:'');
+   }else line=s.missing==='both'?'缺少视觉模型与运行环境。':'缺少视觉模型。';
    if(setting&&setup.total>0)line+=`  ${Math.floor(setup.done*100/setup.total)}%`;
    $('#vlSetupProgress').textContent=line;
    $('#vlSetupProgress').classList.toggle('error',setup.stage==='error');
@@ -82,7 +83,7 @@ async function openVisual(initial=''){
     s.loaded&&s.stage!=='index'?'模型已就绪':'';
   $('#vlModel').title=s.device||'';
   $('#vlRelease').hidden=!s.loading&&(!s.loaded||s.stage==='index');
-  let msg=!s.available?'需要先配置视觉模型与运行环境':!s.root?'选择图片文件夹':
+  let msg=s.verifying?'正在验证视觉运行环境…':!s.available?'需要先配置视觉模型与运行环境':!s.root?'选择图片文件夹':
     s.busy?s.phase:(stats.total?`${diskCount(stats.total)} 个文件 · ${diskCount(stats.unique)} 张不同图片`:
     s.phase||'点击「建立索引」，首次处理需要一些时间');
   if(s.busy&&p.scanned)msg+=` · 已检查 ${diskCount(p.scanned)} · 新增 ${p.encoded} · 复用 ${p.reused}`;
@@ -233,7 +234,16 @@ async function openVisual(initial=''){
 async function checkVisual(root,assert,delay){
  const popup=await openVisual();
  await popup.select(root);
- if($('#vlBuild').disabled)throw Error($('#vlProgress').textContent);
+ for(let i=0;i<700;i++){
+  if(!$('#vlBuild').disabled)break;
+  const msg=$('#sheet .error')?.textContent;if(msg)throw Error(msg);
+  const progress=$('#vlProgress').textContent||'';
+  const setupText=$('#vlSetupProgress')?.textContent||'';
+  if(/缺少|验证失败|失败/.test(setupText))throw Error(setupText);
+  if(/缺少|验证失败/.test(progress))throw Error(progress);
+  await delay(100);
+ }
+ if($('#vlBuild').disabled)throw Error($('#vlProgress').textContent||'视觉环境未通过验证');
  $('#vlBuild').click();
  const waitFor=async test=>{
   for(let i=0;i<2700;i++){

@@ -1,0 +1,135 @@
+"""Tests for the desktop Agent/MCP prompt and shared Skill scopes."""
+import json
+import queue
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tracefs import mcp_setup
+
+
+class McpSetupTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name)
+        self.home = self.base / "home"
+        self.home.mkdir()
+        self.folder = self.base / "folder"
+        self.folder.mkdir()
+        self.program = self.base / "program"
+        self.program.mkdir()
+        self.agent = self.program / "TraceFS-Agent.exe"
+        self.agent.write_bytes(b"agent")
+
+    def test_default_is_disabled_and_uses_shared_skill_state(self):
+        state = mcp_setup.status(self.home)
+        self.assertFalse(state["enabled"])
+        self.assertTrue(state["scopes_file"].endswith("scopes.json"))
+        self.assertIn("skills", Path(state["scopes_file"]).parts)
+
+    def test_enable_writes_shared_scopes_prompt_and_config(self):
+        with patch.object(mcp_setup, "program_base", lambda: self.program):
+            state = mcp_setup.save(self.home, enabled=True, folder=str(self.folder))
+        self.assertTrue(state["enabled"])
+        scopes = json.loads(Path(state["scopes_file"]).read_text(encoding="utf8"))
+        self.assertEqual(scopes["folder"], str(self.folder.resolve()))
+        self.assertNotIn("gallery", scopes)
+        self.assertIn(str(self.agent.resolve()), state["prompt"])
+        self.assertIn("--folder", state["prompt"])
+        self.assertNotIn("--gallery", state["config"])
+        self.assertNotIn("--repo", state["config"])
+        config = json.loads(state["config"])
+        entry = config["mcpServers"]["tracefs"]
+        self.assertEqual(entry["command"], str(self.agent.resolve()))
+        self.assertEqual(entry["args"], ["--folder", str(self.folder.resolve())])
+        self.assertTrue(Path(state["prompt_path"]).is_file())
+        self.assertTrue(Path(state["config_path"]).is_file())
+        self.assertIn("tracefs_find_files", state["prompt"])
+
+    def test_disable_removes_generated_files_but_keeps_shared_scopes(self):
+        with patch.object(mcp_setup, "program_base", lambda: self.program):
+            enabled = mcp_setup.save(self.home, enabled=True, folder=str(self.folder))
+            state = mcp_setup.save(self.home, enabled=False, folder=str(self.folder))
+        self.assertFalse(state["enabled"])
+        self.assertEqual(state["prompt"], "")
+        self.assertFalse(Path(enabled["prompt_path"]).exists())
+        self.assertFalse(Path(enabled["config_path"]).exists())
+        scopes = json.loads(Path(state["scopes_file"]).read_text(encoding="utf8"))
+        self.assertEqual(scopes["folder"], str(self.folder.resolve()))
+
+    def test_enable_requires_a_scope_and_checks_paths(self):
+        with patch.object(mcp_setup, "program_base", lambda: self.program):
+            with self.assertRaisesRegex(ValueError, "至少选择一个授权范围"):
+                mcp_setup.save(self.home, enabled=True)
+            with self.assertRaises(ValueError):
+                mcp_setup.save(self.home, enabled=True, folder=str(self.base / "missing"))
+
+    def test_write_scopes_preserves_skill_fields_and_clears_index(self):
+        state = self.home / "skills" / "one"
+        state.mkdir(parents=True)
+        (state / "scopes.json").write_text(json.dumps({"folder": "old", "models": "m"}),
+                                           encoding="utf8")
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            (state / ("files-v1.sqlite3" + suffix)).write_text("x", encoding="utf8")
+        payload = mcp_setup.write_scopes(state, {"folder": str(self.folder), "repo": ""})
+        self.assertEqual(payload["models"], "m")
+        self.assertEqual(payload["folder"], str(self.folder))
+        self.assertNotIn("repo", payload)
+        self.assertFalse((state / "files-v1.sqlite3").exists())
+        self.assertFalse((state / "files-v1.sqlite3-wal").exists())
+
+    def test_disk_engine_hung_reply_times_out(self):
+        from tracefs.disk import DiskIndex
+
+        class Stream:
+            def write(self, data):
+                return len(data)
+
+            def flush(self):
+                pass
+
+            def close(self):
+                pass
+
+        class Process:
+            def __init__(self):
+                self.stdin = Stream()
+                self.stdout = Stream()
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                return 0
+
+            def terminate(self):
+                pass
+
+        index = DiskIndex(self.base / "profile", [self.base])
+        index.child = Process()
+        index.lines = queue.Queue()
+        index.READ_TIMEOUT = 0.05
+        started = time.monotonic()
+        with self.assertRaisesRegex(ValueError, "超时"):
+            index._send("s")
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_shared_state_uses_most_recent_existing_scopes(self):
+        older = self.home / "skills" / "older"
+        newer = self.home / "skills" / "newer"
+        for directory in (older, newer):
+            directory.mkdir(parents=True)
+        (older / "scopes.json").write_text("{}", encoding="utf8")
+        (newer / "scopes.json").write_text("{}", encoding="utf8")
+        (older / "scopes.json").touch()
+        import os
+        os.utime(older / "scopes.json", (1, 1))
+        os.utime(newer / "scopes.json", (2, 2))
+        self.assertEqual(mcp_setup.shared_state(self.home), newer)
+
+
+if __name__ == "__main__":
+    unittest.main()

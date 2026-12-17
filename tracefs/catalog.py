@@ -1,5 +1,5 @@
 """A snapshot becomes visible only when its entire manifest commits."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import os
 from pathlib import Path, PurePosixPath
@@ -148,6 +148,7 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
     repo_path = Path(repo).resolve()
     excluded = (repo_path,) if repo_path.is_relative_to(root) else ()
     skipped = []
+    created = set()
     done = {"files": 0, "bytes": 0, "last": 0.0}
 
     def report(force=False):
@@ -168,7 +169,8 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
                 raise OperationCancelled()
             try:
                 item = (path.relative_to(root).as_posix(),
-                        *store.capture(repo, path, limit, timed=True, cancel=cancel))
+                        *store.capture(repo, path, limit, timed=True, cancel=cancel,
+                                       created=created))
             except (OSError, ValueError) as exc:
                 if not best_effort:
                     raise
@@ -182,7 +184,20 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
             report()
 
     with maintenance(repo):
-        return publish(repo, str(root), label, env, rows(), observation, skipped=skipped)
+        try:
+            return publish(repo, str(root), label, env, rows(), observation, skipped=skipped)
+        except BaseException:
+            # The catalog transaction rolled back.  Remove the objects this
+            # cancelled/failed snapshot installed so it does not grow the
+            # library silently.  The maintenance lock excludes other writers.
+            for digest in created:
+                path = store.object_path(repo, digest)
+                try:
+                    if path.is_file() and not path.is_symlink():
+                        path.unlink()
+                except OSError:
+                    pass
+            raise
 
 
 def publish(repo, root, label, env, rows, observation=None, host_path=None, skipped=None):
@@ -293,7 +308,12 @@ def snapshot_info(db, label):
                 shared=total-reclaimable, runs=runs, skipped=skipped, skipped_sample=sample)
 
 
-def rename_snapshot(db, label, new_label):
+def rename_snapshot(db, label, new_label, *, repo=None):
+    with (maintenance(repo) if repo is not None else nullcontext()):
+        return _rename_snapshot(db, label, new_label)
+
+
+def _rename_snapshot(db, label, new_label):
     new_label = new_label.strip()
     if not new_label:
         raise ValueError("请填写非空的快照名称")
@@ -382,14 +402,17 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
                 failed.append(dict(sha256=row["sha256"], error=str(exc)))
         removed_set = set(removed)
         freed = sum(row["size"] for row in exclusive if row["sha256"] in removed_set)
-        if vacuum and not cancelled:
+        result = dict(label=label, deleted=True, dry_run=False, files=info["files"],
+                      unique=info["unique"], reclaimable=info["reclaimable"], freed=freed,
+                      objects=len(removed), failed=failed, keep_objects=keep_objects, info=info,
+                      cancelled=cancelled)
+        if cancelled:
+            raise OperationCancelled(result)
+        if vacuum:
             if progress is not None:
                 progress("vacuum", "正在压缩数据库…", 0, 0)
             _vacuum(repo / "catalog.sqlite3")
-        return dict(label=label, deleted=True, dry_run=False, files=info["files"],
-                    unique=info["unique"], reclaimable=info["reclaimable"], freed=freed,
-                    objects=len(removed), failed=failed, keep_objects=keep_objects, info=info,
-                    cancelled=cancelled)
+        return result
 
 
 def _object_files(repo, cancel=None):
@@ -481,7 +504,10 @@ def gc(repo, *, dry_run=False, progress=None, cancel=None):
                     removed.append(size)
             except OSError as exc:
                 failed.append(dict(sha256=digest, error=str(exc)))
-        return dict(dry_run=False, contents=len(orphans), objects=len(delete_files),
-                    bytes=planned, missing=len(missing), missing_sample=missing[:10],
-                    removed=len(removed), removed_bytes=sum(removed), failed=failed,
-                    cancelled=cancelled)
+        result = dict(dry_run=False, contents=len(orphans), objects=len(delete_files),
+                      bytes=planned, missing=len(missing), missing_sample=missing[:10],
+                      removed=len(removed), removed_bytes=sum(removed), failed=failed,
+                      cancelled=cancelled)
+        if cancelled:
+            raise OperationCancelled(result)
+        return result

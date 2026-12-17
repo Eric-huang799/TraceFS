@@ -101,6 +101,7 @@ class TaskTests(unittest.TestCase):
         self.assertTrue(any(done >= 1 for _, done in messages))
         with catalog.catalog(self.repo, create=True) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM snapshots").fetchone()[0], 0)
+        self.assertFalse(store.object_path(self.repo, hashlib.sha256(b"A").hexdigest()).exists())
         self.assertEqual(catalog.snapshot(self.repo, self.src, "S1")["files"], 2)
 
     def test_async_create_completes_with_result(self):
@@ -157,6 +158,38 @@ class TaskTests(unittest.TestCase):
         state = session.taskStatus()
         self.assertEqual(state["kind"], "gc")
         self.assertEqual(state["result"]["removed"], 2)
+
+    def test_delete_cancel_during_object_removal_raises_partial(self):
+        catalog.snapshot(self.repo, self.src, "S1")
+        cancel = threading.Event()
+
+        def progress(stage, message, done=0, total=0):
+            if stage == "objects" and done >= 1:
+                cancel.set()
+
+        with self.assertRaises(OperationCancelled) as caught:
+            catalog.delete_snapshot(self.repo, "S1", progress=progress, cancel=cancel)
+        partial = caught.exception.partial
+        self.assertTrue(partial["deleted"])
+        self.assertTrue(partial["cancelled"])
+        self.assertEqual(partial["objects"], 1)
+        with catalog.catalog(self.repo) as db:
+            self.assertFalse(db.execute("SELECT 1 FROM snapshots WHERE label='S1'").fetchone())
+
+    def test_gc_cancel_during_object_removal_raises_partial(self):
+        catalog.snapshot(self.repo, self.src, "S1")
+        catalog.delete_snapshot(self.repo, "S1", keep_objects=True)
+        cancel = threading.Event()
+
+        def progress(stage, message, done=0, total=0):
+            if stage == "objects" and done >= 1:
+                cancel.set()
+
+        with self.assertRaises(OperationCancelled) as caught:
+            catalog.gc(self.repo, progress=progress, cancel=cancel)
+        partial = caught.exception.partial
+        self.assertTrue(partial["cancelled"])
+        self.assertEqual(partial["removed"], 1)
 
     def test_async_restore_plan_and_apply(self):
         catalog.snapshot(self.repo, self.src, "S1")

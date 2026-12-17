@@ -71,11 +71,11 @@ def install(repo, temp, digest, data=None):
     if obj.exists():
         if not obj.is_file() or sha256(obj) != digest:
             raise ValueError(f"已有对象损坏 {digest}")
-        return
+        return False
     obj.parent.mkdir(parents=True, exist_ok=True)
     if temp is not None:
         os.replace(temp, obj)
-        return
+        return True
     # For small files deduplicate before writing any temporary bytes.
     with tempfile.NamedTemporaryFile(dir=repo, delete=False) as f:
         path = Path(f.name)
@@ -88,9 +88,10 @@ def install(repo, temp, digest, data=None):
         finally:
             f.close()
             path.unlink(missing_ok=True)
+    return True
 
 
-def capture(repo, path, limit, *, timed=False, cancel=None):
+def capture(repo, path, limit, *, timed=False, cancel=None, created=None):
     """Read a file once. Files over the limit still enter the hash index."""
     before = path.lstat()
     if not stat.S_ISREG(before.st_mode) or path.is_symlink():
@@ -123,8 +124,8 @@ def capture(repo, path, limit, *, timed=False, cancel=None):
                     == signature(path.lstat())):
                 raise ValueError(f"采集时文件已变化，请重试 {path}")
 
-        if archive:
-            install(repo, temp, digest, data)
+        if archive and install(repo, temp, digest, data) and created is not None:
+            created.add(digest)
         result=digest, before.st_size, archive
         return (*result,before.st_mtime_ns) if timed else result
     finally:

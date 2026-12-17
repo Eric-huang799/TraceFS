@@ -167,6 +167,9 @@ dialog .error{color:#ba4239;margin-top:10px}
 .segment button{flex:1;height:30px;font-size:13px;font-weight:500}
 .segment button.on{background:white;box-shadow:0 1px 4px #14243922,0 0 0 1px #182f4a0a}
 input[type=checkbox]{vertical-align:-2px;width:15px;height:15px;margin:0 6px 0 0;accent-color:var(--blue)}
+.mcpCheck{display:flex;align-items:center;margin:12px 0 6px;font-size:13px}
+.mcpCheck .hint{margin-left:7px;color:var(--muted);font-size:12px}
+#mcpPrompt{width:100%;box-sizing:border-box;min-height:210px;resize:vertical;margin-top:7px;border:1px solid var(--line);border-radius:10px;background:#f4f6f9;padding:10px 12px;color:var(--ink);font:12px/1.55 Consolas,monospace;white-space:pre-wrap}
 .pathList{margin-top:12px;background:#f4f6f9;border-radius:11px;overflow:auto;max-height:25vh;padding:12px 14px;font-size:13px;overflow-wrap:anywhere;user-select:text}
 .pathList>div{margin-top:4px}
 .viewer{display:flex;align-items:center;justify-content:center;min-height:240px;max-height:72vh;overflow:auto;background:#f6f8fc;border-radius:12px}

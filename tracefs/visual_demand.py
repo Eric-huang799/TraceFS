@@ -24,12 +24,19 @@ class OnDemand:
         if self.stage=="index":
             self.encode(text="图片")
 
+    def can_trim(self):
+        """Whether dropping only the vision parameters is supported on this device."""
+        if self.stage not in ("vision","standard") or self.full is None:
+            return True
+        return (self.device=="cuda"
+                and next(self.full.model.parameters()).dtype==self.full.torch.bfloat16)
+
     def trim(self):
         """Drop only the vision parameters. Keep the decoder for follow-up requests."""
         if self.stage not in ("vision","standard"):
             return True
         if self.full is not None:
-            if self.device!="cuda" or next(self.full.model.parameters()).dtype!=self.full.torch.bfloat16:
+            if not self.can_trim():
                 return False
             self.fast=StagedText.from_loaded(self.root,self.full,self.full_stamp,self.progress)
             self.full=None

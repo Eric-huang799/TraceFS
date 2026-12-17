@@ -5,9 +5,12 @@ from datetime import datetime, timedelta
 import hashlib
 import os
 from pathlib import Path, PurePosixPath
+import queue
 import re
 import subprocess
 import sys
+import threading
+import time
 from . import store
 from .picture_formats import EXTENSIONS, picture_filter
 
@@ -26,6 +29,7 @@ def epoch(day, after=False):
 
 
 class DiskIndex:
+    READ_TIMEOUT = 20
     def __init__(self,profile,roots=None):
         self.roots=fixed_roots() if roots is None else list(map(Path,roots))
         if not self.roots:
@@ -35,6 +39,7 @@ class DiskIndex:
         self.child=None
         self.question=None
         self.allowed=set()
+        self.lines=None
 
     def close(self):
         proc,self.child=self.child,None
@@ -50,6 +55,16 @@ class DiskIndex:
                 proc.wait()
             proc.stdout.close()
 
+    @staticmethod
+    def _read_lines(proc,out):
+        try:
+            for line in proc.stdout:
+                out.put(line)
+        except (OSError,ValueError):
+            pass
+        finally:
+            out.put(None)
+
     def _send(self,line):
         if not self.child or self.child.poll() is not None:
             self.close()
@@ -61,10 +76,21 @@ class DiskIndex:
             self.cache.parent.mkdir(exist_ok=True,parents=True)
             self.child=subprocess.Popen([tool,self.cache,*self.roots],stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+            self.lines=queue.Queue()
+            threading.Thread(target=self._read_lines,args=(self.child,self.lines),
+                             daemon=True,name="tracefs-disk-lines").start()
         proc=self.child
+        deadline=time.monotonic()+self.READ_TIMEOUT
         def read():
-            buf=proc.stdout.readline()
-            if not buf:
+            remaining=deadline-time.monotonic()
+            try:
+                if remaining<=0:
+                    raise queue.Empty()
+                buf=self.lines.get(timeout=remaining)
+            except queue.Empty:
+                self.close()
+                raise ValueError("全磁盘引擎响应超时，请稍后重试或刷新") from None
+            if buf is None:
                 self.close()
                 raise ValueError("全磁盘引擎已退出，请点刷新重试")
             return buf.rstrip(b"\r\n").decode().split("\t")
