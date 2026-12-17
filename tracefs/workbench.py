@@ -10,8 +10,11 @@ from pathlib import Path
 import secrets
 import sqlite3
 import struct
+import threading
+import time
 
 from . import bundled, catalog, collect, search, store, ui_model
+from .ops import OperationCancelled
 from .version import VERSION
 from .picture_formats import EXTENSIONS, webp_size
 
@@ -78,6 +81,9 @@ class Session:
         self.disks=None
         self.visual_session=None
         self.visual_test=False
+        self.task=None
+        self.task_cancel=None
+        self.task_lock=threading.RLock()
 
     def visual(self,action,**args):
         if action=="testRoot":
@@ -185,37 +191,189 @@ class Session:
                     matches=len(result["matches"]),
                     preview=preview(self.repo,match) if result["archive"]=="verified" else None)
 
-    def plan(self, item, target, whole):
+    def plan(self, item, target, whole, label=None, progress=None, cancel=None):
         self.ticket=None
         if not target.strip() or not Path(target).is_absolute():
             raise ValueError("请选择新目录的绝对路径")
-        report=ui_model.recover(self.repo,item,target,whole,preview=True)
+        if label is not None and item is None:
+            report=ui_model.recover_snapshot(self.repo,label,target,preview=True,
+                                             progress=progress,cancel=cancel)
+        else:
+            report=ui_model.recover(self.repo,item,target,whole,preview=True,
+                                    progress=progress,cancel=cancel)
         token=None
         if not report["issues"]:
             token=secrets.token_hex(16)
-            self.ticket=token,dict(item),target,whole,report["manifest_key"]
+            self.ticket=token,(dict(item) if item is not None else None),target,whole,report["manifest_key"],label
         return dict(token=token,count=len(report["paths"]),paths=report["paths"][:100],
                     issues=report["issues"][:100],issueCount=len(report["issues"]))
 
-    def apply(self, token):
+    def apply(self, token, progress=None, cancel=None):
         saved,self.ticket=self.ticket,None
         if not saved or not secrets.compare_digest(saved[0], token):
             raise ValueError("请重新预检")
-        _,item,target,whole,stamp=saved
-        result=ui_model.recover(self.repo,item,target,whole,preview=False,expected=stamp)
+        _,item,target,whole,stamp,label=saved
+        if label is not None and item is None:
+            result=ui_model.recover_snapshot(self.repo,label,target,preview=False,expected=stamp,
+                                             progress=progress,cancel=cancel)
+        else:
+            result=ui_model.recover(self.repo,item,target,whole,preview=False,expected=stamp,
+                                    progress=progress,cancel=cancel)
         if result["issues"]:
             raise ValueError("归档内容已变化，请重新预检")
         return dict(target=result["target"], verified=result["verified"])
 
-    def create(self, repo, source, label, distro="", only=False):
+    def restorePlanAsync(self, item, target, whole, label=None):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        if not target.strip() or not Path(target).is_absolute():
+            raise ValueError("请选择新目录的绝对路径")
+
+        def work(cancel, progress):
+            return self.plan(item,target,whole,label,progress=progress,cancel=cancel)
+
+        return self._start_task("restorePlan",self.repo,work)
+
+    def restoreApplyAsync(self, token):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+
+        def work(cancel, progress):
+            return self.apply(token,progress=progress,cancel=cancel)
+
+        return self._start_task("restore",self.repo,work)
+
+    def create(self, repo, source, label, distro="", only=False, bestEffort=False):
         if not all(s.strip() for s in (repo,source,label)) or not Path(repo).is_absolute():
             raise ValueError("请填写源目录、归档库绝对路径和快照名称")
         if not distro and not Path(source).is_absolute():
             raise ValueError("请选择源目录绝对路径")
         if collect.absolute(repo)==self.demo_dir/".tracefs":
             raise ValueError("请选择其他归档目录")
-        ui_model.snapshot(repo,source,label,distro,only)
-        return self.open(repo)
+        created=ui_model.snapshot(repo,source,label,distro,only,best_effort=bestEffort)
+        data=self.open(repo)
+        data["created"]=created
+        return data
+
+    def snapshotInfo(self, label):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        with catalog.catalog(self.repo) as db:
+            return catalog.snapshot_info(db, label)
+
+    def renameSnapshot(self, label, name):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        with catalog.catalog(self.repo) as db:
+            return catalog.rename_snapshot(db, label, name)
+
+    def deleteSnapshot(self, label, dryRun=False, keepObjects=False, vacuum=False):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        result=catalog.delete_snapshot(self.repo,label,dry_run=dryRun,
+                                      keep_objects=keepObjects,vacuum=vacuum)
+        return result
+
+    def gc(self, dryRun=False):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        return catalog.gc(self.repo,dry_run=dryRun)
+
+    def _start_task(self, kind, repo, work):
+        with self.task_lock:
+            if self.task and self.task.get("busy"):
+                raise ValueError("已有整理任务正在进行，请等待完成或取消")
+            cancel=threading.Event()
+            self.task=dict(busy=True,kind=kind,message="正在准备…",done=0,total=0,
+                           error="",cancelled=False,result=None,repo=str(repo) if repo else "")
+            self.task_cancel=cancel
+
+        def progress(stage, message, done=0, total=0):
+            with self.task_lock:
+                if self.task_cancel is cancel and self.task is not None:
+                    self.task.update(stage=stage,message=message,done=int(done),total=int(total))
+
+        def run():
+            try:
+                result=work(cancel,progress)
+                with self.task_lock:
+                    if self.task_cancel is cancel and self.task is not None:
+                        cancelled=bool(isinstance(result,dict) and result.get("cancelled"))
+                        self.task.update(busy=False,message="已取消" if cancelled else "已完成",
+                                         result=result,cancelled=cancelled,done=0,total=0)
+            except OperationCancelled:
+                with self.task_lock:
+                    if self.task_cancel is cancel and self.task is not None:
+                        self.task.update(busy=False,message="已取消",cancelled=True,
+                                         error="",result=None,done=0,total=0)
+            except Exception as exc:
+                with self.task_lock:
+                    if self.task_cancel is cancel and self.task is not None:
+                        self.task.update(busy=False,message="操作失败",error=str(exc)[:500],
+                                         done=0,total=0)
+
+        threading.Thread(target=run,daemon=True,name="tracefs-"+kind).start()
+        return self.taskStatus()
+
+    def taskStatus(self):
+        with self.task_lock:
+            if self.task is None:
+                return dict(busy=False,kind="",message="",stage="",done=0,total=0,error="",
+                            cancelled=False,result=None,repo="")
+            return dict(self.task)
+
+    def cancelTask(self):
+        with self.task_lock:
+            if self.task_cancel is not None:
+                self.task_cancel.set()
+                if self.task and self.task.get("busy") and not self.task.get("cancelled"):
+                    self.task["message"]="正在取消…"
+            return self.taskStatus()
+
+    def createAsync(self, repo, source, label, distro="", only=False, bestEffort=False):
+        if not all(s.strip() for s in (repo,source,label)) or not Path(repo).is_absolute():
+            raise ValueError("请填写源目录、归档库绝对路径和快照名称")
+        if not distro and not Path(source).is_absolute():
+            raise ValueError("请选择源目录绝对路径")
+        if collect.absolute(repo)==self.demo_dir/".tracefs":
+            raise ValueError("请选择其他归档目录")
+
+        def work(cancel, progress):
+            return ui_model.snapshot(repo,source,label,distro,only,best_effort=bestEffort,
+                                     progress=progress,cancel=cancel)
+
+        return self._start_task("create",repo,work)
+
+    def deleteSnapshotAsync(self, label, keepObjects=False, vacuum=False):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        repo=self.repo
+
+        def work(cancel, progress):
+            return catalog.delete_snapshot(repo,label,keep_objects=keepObjects,vacuum=vacuum,
+                                           progress=progress,cancel=cancel)
+
+        return self._start_task("delete",repo,work)
+
+    def gcAsync(self):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        repo=self.repo
+
+        def work(cancel, progress):
+            return catalog.gc(repo,progress=progress,cancel=cancel)
+
+        return self._start_task("gc",repo,work)
+
+    def gcPreviewAsync(self):
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        repo=self.repo
+
+        def work(cancel, progress):
+            return catalog.gc(repo,dry_run=True,progress=progress,cancel=cancel)
+
+        return self._start_task("gcPreview",repo,work)
 
     def ai(self,action,**args):
         if action=="release":
@@ -271,7 +429,10 @@ class Session:
         try:
             msg=json.loads(line)
             key=msg["id"]
-            if msg["op"] not in ("start","demo","open","find","inspect","plan","apply","create","ai","disk","visual"):
+            if msg["op"] not in ("start","demo","open","find","inspect","plan","apply","create","ai","disk","visual",
+                                 "snapshotInfo","renameSnapshot","deleteSnapshot","gc",
+                                 "createAsync","deleteSnapshotAsync","gcAsync","gcPreviewAsync",
+                                 "taskStatus","cancelTask","restorePlanAsync","restoreApplyAsync"):
                 raise ValueError("不支持该操作")
             data=getattr(self,msg["op"])(**msg.get("args",{}))
             return dict(id=key,data=data)

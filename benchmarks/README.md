@@ -2,7 +2,7 @@
 
 ## 全库视觉检索
 
-先按 [本地推理说明](../docs/local-ai.md) 准备 Python 环境和本地模型。以下实验只使用临时合成数据。前两项加载真实模型，最后一项只测 SQLite 和向量排序。发布前的记录见 `performance/visual-2.3.json`。原始计时文件保留开发阶段的编号与程序摘要。公开版的程序摘要见 Release 附件中的 SHA256.txt。
+先按 [本地推理说明](../docs/local-ai.md) 准备 Python 环境和本地模型。以下实验只使用临时测试数据。前两项加载真实模型，最后一项只测 SQLite 和向量排序。发布前的记录见 `performance/visual-2.3.json`。原始计时文件保留开发阶段的编号与程序摘要。公开版的程序摘要见 Release 附件中的 SHA256.txt。
 
 ```powershell
 python -B -X utf8 -m benchmarks.visual
@@ -60,7 +60,7 @@ python -B -S -m benchmarks.report work\run-new work\charts-new work\report-new.h
 | 文件 | 记录内容 |
 | --- | --- |
 | `disk.csv` 与 `disk.json` | 每轮每项的耗时、数量、单文件大小、不同内容数、改动数、新增对象字节、核对数、初始目录指纹和环境。Windows 6 组，WSL 3 组，各自独立建库 3 次。 |
-| `index.csv` 与 `index.json` | 1 千、1 万、10 万、100 万条合成版本记录。每档建库一次，每种查询预热一次。摘要反查使用打开的数据库，无源文件和归档对象可读取。独立命令行另计。 |
+| `index.csv` 与 `index.json` | 1 千、1 万、10 万、100 万条测试版本记录。每档建库一次，每种查询预热一次。摘要反查使用打开的数据库，无源文件和归档对象可读取。独立命令行另计。 |
 | `run.csv` | 真实绘图脚本与自动记录按执行环境和序号一一配对。每端预热一对，交替顺序测 8 对，逐对相减再取中位数。 |
 | `accuracy.json` | 6 类共 24 个预设案例，逐项保留预期和三种方法的候选集合。只评价这些案例。 |
 | `boundary.json` | 64 MiB 及多 1 字节的边界行为、整份恢复的阻止条件和单文件可恢复性。 |

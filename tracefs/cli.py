@@ -39,6 +39,20 @@ def parser():
         mode = s.add_mutually_exclusive_group()
         mode.add_argument("--index-only", action="store_true", help="只保存摘要")
         mode.add_argument("--max-mib", type=int, default=64, help="单文件归档上限，默认 64 MiB")
+    snap.add_argument("--best-effort", action="store_true",
+                      help="跳过链接、无法读取或采集时变化的项目，适合整盘快照")
+    info = commands.add_parser("info", help="查看快照统计")
+    info.add_argument("label")
+    delete = commands.add_parser("delete", help="删除快照并回收未被引用的归档对象")
+    delete.add_argument("label")
+    delete.add_argument("--dry-run", action="store_true", help="只预览将删除和可释放的内容")
+    delete.add_argument("--keep-objects", action="store_true", help="只删目录记录，保留对象文件")
+    delete.add_argument("--vacuum", action="store_true", help="删除后压缩 SQLite 文件")
+    rename = commands.add_parser("rename", help="重命名快照")
+    rename.add_argument("label")
+    rename.add_argument("new_label")
+    gc = commands.add_parser("gc", help="清理未引用对象并检查缺失对象")
+    gc.add_argument("--dry-run", action="store_true", help="只统计不删除")
     commands.add_parser("list", help="列出已提交快照")
     q = commands.add_parser("search", help="从索引中筛选版本，支持 ext:、path:、snap:、env:、run:")
     q.add_argument("expression", nargs="?", default="", help="示例 'loss ext:png !backup'")
@@ -99,16 +113,28 @@ def execute(args):
                            linux=args.wsl is not None)
                if args.cmd == "run" else None)
         if args.wsl is not None:
+            if getattr(args, "best_effort", False):
+                raise ValueError("WSL 快照暂不支持 --best-effort")
             from .wsl import capture
             return capture(repo, args.directory, args.label, args.wsl, limit, job)
         if job:
             return run_python(repo, args.directory, args.label, args.env, limit, job)
-        return catalog.snapshot(repo, args.directory, args.label, args.env, limit)
+        return catalog.snapshot(repo, args.directory, args.label, args.env, limit,
+                                best_effort=getattr(args, "best_effort", False))
+    if args.cmd == "delete":
+        return catalog.delete_snapshot(repo, args.label, dry_run=args.dry_run,
+                                       keep_objects=args.keep_objects, vacuum=args.vacuum)
+    if args.cmd == "gc":
+        return catalog.gc(repo, dry_run=args.dry_run)
     with catalog.catalog(repo) as db:
         if args.cmd == "runs":
             return history(db)
         if args.cmd == "list":
             return catalog.snapshots(db)
+        if args.cmd == "info":
+            return catalog.snapshot_info(db, args.label)
+        if args.cmd == "rename":
+            return catalog.rename_snapshot(db, args.label, args.new_label)
         if args.cmd == "search":
             return search(db, args.expression, args.latest, args.count, args.limit, args.offset)
         if args.cmd == "record":
@@ -146,11 +172,44 @@ def display(cmd, data):
         if cmd == "run":
             print(f"运行 {data['run']} 成功，核对 {data['verified_inputs']} 份脚本、输入及配置")
         print(f"快照 {data['label']}  ·  {data['files']} 个文件，其中 {data['index_only']} 个仅有摘要")
+        if data.get("skipped"):
+            print(f"跳过 {data['skipped']} 项（链接、无法读取或采集时变化的内容）")
         print(f"库内共 {data['versions']} 条版本记录，{data['objects']} 个归档对象")
         print(f"本次新增 {data['new_objects']} 个对象，{data['added_bytes']:,} 字节")
     elif cmd == "list":
         for s in data["snapshots"]:
             print(f"{s['label']}  {s['created']}  {s['files']} 个文件  [{s['environment']}] {s['root']}")
+    elif cmd == "info":
+        print(f"快照 {data['label']}  [{data['environment']}]  {data['root']}")
+        print(f"采集于 {data['created']}，{data['files']} 个文件，{data['unique']} 份不同内容，"
+              f"{data['archived']} 个已归档，{data['index_only']} 个仅摘要")
+        print(f"占用 {data['bytes']:,} 字节，其中删除本快照可释放 {data['reclaimable']:,} 字节；"
+              f"与其它快照共享 {data['shared']:,} 字节；关联运行 {data['runs']} 条")
+        if data.get("skipped"):
+            print(f"采集时跳过 {data['skipped']} 项")
+            for item in data.get("skipped_sample", []):
+                print(f"  {item['path']}  ·  {item['reason']}")
+    elif cmd == "delete":
+        if data.get("dry_run"):
+            print(f"预览：删除快照 {data['label']} 会移除 {data['files']} 个文件记录，"
+                  f"可释放 {data['planned']:,} 字节（{data['objects']} 个对象）")
+        else:
+            print(f"已删除快照 {data['label']}，移除 {data['files']} 个文件记录，"
+                  f"回收 {data['freed']:,} 字节（{data['objects']} 个对象）")
+            for item in data.get("failed", []):
+                print(f"  未能删除对象 {item['sha256']}：{item['error']}", file=sys.stderr)
+    elif cmd == "rename":
+        print(f"已将快照 {data['previous']} 重命名为 {data['label']}")
+    elif cmd == "gc":
+        verb = "可清理" if data.get("dry_run") else "已清理"
+        print(f"{verb} {data['contents']} 条无引用内容记录、{data['objects']} 个对象，"
+              f"共 {data['bytes']:,} 字节")
+        if data["missing"]:
+            print(f"警告：{data['missing']} 个已归档对象缺失（不自动删除记录）", file=sys.stderr)
+            for digest in data.get("missing_sample", []):
+                print(f"  {digest}", file=sys.stderr)
+        for item in data.get("failed", []):
+            print(f"  未能删除对象 {item['sha256']}：{item['error']}", file=sys.stderr)
     elif cmd == "runs":
         for run in data["runs"]:
             kind = "自动记录" if run["evidence"] == "observed" else "人工补录"

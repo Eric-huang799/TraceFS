@@ -7,6 +7,8 @@ import shutil
 import tempfile
 
 from . import catalog, collect, store
+from .maintenance import maintenance
+from .ops import OperationCancelled
 
 
 def validate_paths(paths):
@@ -40,18 +42,33 @@ def host_source(db, snap):
     return Path(m[1]+":/", m[2] or "") if m else None
 
 
-def manifest_key(db, repo, snap, target, file, rows):
+def manifest_key(db, repo, snap, target, file, rows, cancel=None):
     stat = (repo/"catalog.sqlite3").stat()
     identity = catalog.library_id(db,repo)
     key = [str(repo.resolve()), stat.st_dev, stat.st_ino, identity, dict(snap),
            str(target.resolve()), file]
     digest = hashlib.sha256(json.dumps(key, sort_keys=True).encode())
-    for row in rows:
+    for index, row in enumerate(rows):
+        if cancel is not None and index % 1000 == 0 and cancel.is_set():
+            raise OperationCancelled()
         digest.update(json.dumps(list(row), separators=(",",":")).encode())
     return digest.hexdigest()
 
 
-def restore(db, repo, label, destination, dry_run=False, file=None, expected=None):
+def restore(db, repo, label, destination, dry_run=False, file=None, expected=None,
+            progress=None, cancel=None):
+    with maintenance(repo):
+        return _restore(db, repo, label, destination, dry_run, file, expected,
+                        progress=progress, cancel=cancel)
+
+
+def _restore(db, repo, label, destination, dry_run=False, file=None, expected=None,
+             progress=None, cancel=None):
+    def stopped():
+        if cancel is not None and cancel.is_set():
+            raise OperationCancelled()
+
+    stopped()
     if not db.in_transaction:
         db.execute("BEGIN")
     snap = catalog.by_label(db, label)
@@ -59,7 +76,9 @@ def restore(db, repo, label, destination, dry_run=False, file=None, expected=Non
     collect.separate(repo.resolve(), target.resolve())
     src = host_source(db, snap)
     if src is not None and target.resolve().is_relative_to(src.resolve()):
-        raise ValueError("请选择快照源目录之外的新目录")
+        source = src.resolve()
+        if source.parent != source:
+            raise ValueError("请选择快照源目录之外的新目录")
     if target.exists():
         raise ValueError(f"目标已存在，请换一个新目录 {target}")
     if not target.parent.is_dir():
@@ -73,14 +92,18 @@ def restore(db, repo, label, destination, dry_run=False, file=None, expected=Non
         raise ValueError(f"快照 {label} 中未找到 {file}")
     paths = [row["path"] for row in rows]
     validate_paths(paths)
-    stamp = manifest_key(db, repo, snap, target, file, rows)
+    stamp = manifest_key(db, repo, snap, target, file, rows, cancel=cancel)
     if expected is not None and stamp != expected:
         raise ValueError("归档库、清单或目标已变化，请重新预检")
     checked, issues = {}, []
-    for row in rows:
+    total = len(rows)
+    for index, row in enumerate(rows, 1):
+        stopped()
+        if progress is not None:
+            progress("verify", f"正在校验归档对象 {index}/{total}", index, total)
         digest = row["sha256"]
         if digest not in checked:
-            checked[digest] = store.check(repo, digest, row["archived"])
+            checked[digest] = store.check(repo, digest, row["archived"], cancel=cancel)
         if checked[digest] != "verified":
             issues.append(dict(path=row["path"], problem=checked[digest], sha256=digest))
     report = dict(label=label, target=str(target), dry_run=dry_run, paths=paths, file=file,
@@ -92,7 +115,10 @@ def restore(db, repo, label, destination, dry_run=False, file=None, expected=Non
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=".tracefs-") as tmp:
         stage = collect.absolute(tmp) / "files"
         stage.mkdir()
-        for row in rows:
+        for index, row in enumerate(rows, 1):
+            stopped()
+            if progress is not None:
+                progress("restore", f"正在恢复 {index}/{total}", index, total)
             obj = store.object_path(repo, row["sha256"])
             out = stage / row["path"]
             out.parent.mkdir(exist_ok=True, parents=True)
@@ -100,7 +126,7 @@ def restore(db, repo, label, destination, dry_run=False, file=None, expected=Non
             store.reject_links(obj)
             with obj.open("rb") as src, out.open("xb") as dest:
                 shutil.copyfileobj(src, dest, store.BLOCK)
-            if store.sha256(out) != row["sha256"]:
+            if store.sha256(out, cancel=cancel) != row["sha256"]:
                 raise ValueError(f"恢复后校验失败 {row['path']}")
             report["verified"] += 1
         store.reject_links(target)

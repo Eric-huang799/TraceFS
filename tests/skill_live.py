@@ -81,7 +81,7 @@ def check(args, temp):
             index.close()
         checkpoints.extend(["--gallery", gallery])
     run(*checkpoints)
-    assert run("status")["version"] == "1.1.0"
+    assert run("status")["version"] == "1.1.1"
     catalog = repo / "catalog.sqlite3"
     sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     snapshot = sha(catalog)

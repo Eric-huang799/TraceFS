@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+import threading
 
 from .test_archive import Workspace, PROJECT, digest
 
@@ -25,6 +26,35 @@ class WslCase(Workspace):
         from tracefs import wsl
         reader = io.BytesIO(stream)
         return wsl.receive(self.repo, reader, label, "wsl:Ubuntu", 1024, None, lambda: None)
+
+    def test_receive_progress_and_cancel(self):
+        from tracefs import catalog, wsl
+        from tracefs.ops import OperationCancelled
+        wire = (line(root="/tmp/q")
+                + line(path="a", size=1, saved=True) + b"a" + line(sha256=digest(b"a"))
+                + line(path="b", size=1, saved=True) + b"b" + line(sha256=digest(b"b"))
+                + line(done=True))
+        seen = []
+
+        def progress(stage, message, done=0, total=0):
+            seen.append(done)
+
+        result = wsl.receive(self.repo, io.BytesIO(wire), "linux", "wsl:Ubuntu", 1024,
+                             None, lambda: None, progress=progress)
+        self.assertEqual(result["files"], 2)
+        self.assertTrue(any(done >= 1 for done in seen))
+        cancel = threading.Event()
+
+        def stop_after_one(stage, message, done=0, total=0):
+            if stage == "scan" and done >= 1:
+                cancel.set()
+
+        with self.assertRaises(OperationCancelled):
+            wsl.receive(self.repo, io.BytesIO(wire), "cancelled", "wsl:Ubuntu", 1024,
+                        None, lambda: None, progress=stop_after_one, cancel=cancel)
+        with catalog.catalog(self.repo) as db:
+            self.assertFalse(db.execute("SELECT 1 FROM snapshots WHERE label='cancelled'")
+                             .fetchone())
 
     def test_linux_worker_with_raw_binary_and_index_only(self):
         raw = bytes(range(256))*5000 + b"\n\x1a\x00"

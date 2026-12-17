@@ -30,7 +30,8 @@ def details(repo, digest, live=False):
         return trace(db, repo, digest, live)
 
 
-def recover(repo, item, target, whole=False, preview=True, expected=None):
+def recover(repo, item, target, whole=False, preview=True, expected=None,
+            progress=None, cancel=None):
     with catalog.catalog(repo) as db:
         db.execute("BEGIN")
         snap = catalog.by_label(db, item["label"])
@@ -39,13 +40,25 @@ def recover(repo, item, target, whole=False, preview=True, expected=None):
                 or snap["root"] != item["root"] or snap["environment"] != item["environment"]):
             raise ValueError("归档已变化，请重新查询")
         return restore(db, repo, item["label"], target, preview,
-                       None if whole else item["path"], expected)
+                       None if whole else item["path"], expected,
+                       progress=progress, cancel=cancel)
 
 
-def snapshot(repo, source, label, distro="", only_index=False):
+def recover_snapshot(repo, label, target, preview=True, expected=None, progress=None, cancel=None):
+    with catalog.catalog(repo) as db:
+        db.execute("BEGIN")
+        catalog.by_label(db, label)
+        return restore(db, repo, label, target, preview, None, expected,
+                       progress=progress, cancel=cancel)
+
+
+def snapshot(repo, source, label, distro="", only_index=False, best_effort=False,
+             progress=None, cancel=None):
     root = collect.absolute(repo)
     limit = -1 if only_index else 64 * store.BLOCK
     if distro:
         from .wsl import capture
-        return capture(root, source, label, distro, limit, None)
-    return catalog.snapshot(root, source, label, "local", limit)
+        return capture(root, source, label, distro, limit, None,
+                       progress=progress, cancel=cancel)
+    return catalog.snapshot(root, source, label, "local", limit, best_effort=best_effort,
+                            progress=progress, cancel=cancel)

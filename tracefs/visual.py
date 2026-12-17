@@ -12,6 +12,7 @@ import threading
 from . import store
 from .disk import epoch
 from .picture_formats import EXTENSIONS, picture_filter
+from .visual_install import model_files_present, runtime_state
 
 
 def local(path):
@@ -23,19 +24,15 @@ def local(path):
     return p
 
 
-def runtime():
-    base=Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parents[1]
-    py=Path(os.environ.get("TRACEFS_VISUAL_PYTHON") or (
-        Path(os.environ.get("ProgramData",r"C:\ProgramData"))/"anaconda3"/"python.exe"
-        if getattr(sys,"frozen",False) else sys.executable))
-    weights=Path(os.environ.get("TRACEFS_VL_DIR") or Path(os.environ.get("TRACEFS_MODELS") or base/"models")/
-                 "Qwen3-VL-Embedding-2B")
-    return py,weights
+def runtime(home=None):
+    state=runtime_state(home)
+    return state["python"],state["models"]
 
 
 class VisualSession:
     def __init__(self,home,*,gallery=None):
-        self.base=Path(home)/"visual-qwen2b-v1"
+        self.home=Path(home)
+        self.base=self.home/"visual-qwen2b-v1"
         self.config=self.base/"directories.json"
         store.reject_links(self.config)
         self.read_only=gallery is not None
@@ -46,6 +43,8 @@ class VisualSession:
         self.proc=None
         self.lock=threading.RLock()
         self.data=dict(busy=False,searching=False,loaded=False,phase="",progress={},info={},error="")
+        self.setup=dict(busy=False,stage="",message="",done=0,total=0,error="",source="")
+        self.setup_cancel=None
         self.root=self.roots[0] if self.roots else ""
         self.result=self.full=self.resume=None
         if self.root:
@@ -74,11 +73,27 @@ class VisualSession:
                 self.data["error"]="索引读取失败，请检查视觉库"
 
     def status(self):
-        py,weights=runtime()
+        state=runtime_state(self.home)
+        py,weights=state["python"],state["models"]
+        python_ok=py.is_absolute() and py.is_file()
+        model_ok=model_files_present(weights)
+        verified=bool(state.get("verified"))
         with self.lock:
+            if not python_ok and not model_ok:
+                missing="both"
+            elif not python_ok:
+                missing="python"
+            elif not model_ok:
+                missing="model"
+            elif not verified:
+                missing="env"
+            else:
+                missing=""
             return dict(self.data,root=self.root,roots=self.roots,loading=bool(self.proc and not self.data["loaded"]),
-                        available=py.is_file() and
-                        (weights/"model.safetensors").is_file(),model="Qwen3-VL-Embedding-2B")
+                        available=python_ok and model_ok and verified,missing=missing,
+                        runtime=dict(source=state["source"],python=str(py) if python_ok else "",
+                                     models=str(weights),verified=verified),
+                        setup=dict(self.setup),model="Qwen3-VL-Embedding-2B")
 
     def read(self,proc):
         idle=False
@@ -101,7 +116,7 @@ class VisualSession:
                 if self.proc is proc:
                     self.proc=None
                     if not idle and not self.data["error"]:
-                        self.data["error"]="视觉进程已退出，请检查 Python、PyTorch 和 Transformers 环境"
+                        self.data["error"]="视觉进程已退出，请检查 Python、PyTorch 和 Transformers 环境；可点击底部「环境配置」重新检测"
                     self.data.update(loaded=False,busy=False,searching=False,phase="已释放模型",stage="off")
             proc.stdout.close()
             proc.stdin.close()
@@ -120,11 +135,13 @@ class VisualSession:
         p=local(self.root)
         if not p.is_dir():
             raise ValueError("目录不可用")
-        py,model=runtime()
+        state=runtime_state(self.home)
+        py,model=state["python"],state["models"]
         if not py.is_absolute() or not py.is_file():
-            raise ValueError("请配置 TRACEFS_VISUAL_PYTHON 指向本机 Python")
-        if not (local(model)/"model.safetensors").is_file():
-            raise ValueError("缺少 Qwen3-VL-Embedding-2B，请检查模型目录")
+            raise ValueError("缺少可用的视觉运行环境，请在视觉搜图中点击「环境配置」重新检测")
+        model=local(model)
+        if not model_files_present(model):
+            raise ValueError("缺少视觉模型，请在视觉搜图中点击「环境配置」并下载")
         if self.read_only:
             if not self.db_path().is_file():
                 raise ValueError("请先在视觉搜图中为此文件夹建立索引")
@@ -136,6 +153,9 @@ class VisualSession:
                  OMP_NUM_THREADS="4",PYTHONUTF8="1")
         for key in ("PYTHONHOME","PYTHONPATH"):
             env.pop(key,None)
+        temporary=self.home/"tmp"
+        temporary.mkdir(parents=True,exist_ok=True)
+        env["TEMP"]=env["TMP"]=str(temporary)
         frozen=getattr(sys,"frozen",False) and os.name=="nt"
         if frozen:
             ctypes.windll.kernel32.SetDllDirectoryW(None)
@@ -150,6 +170,43 @@ class VisualSession:
         self.data.update(phase="正在启动视觉进程",error="")
         threading.Thread(target=self.read,args=(self.proc,),daemon=True).start()
         self.send("open",model=str(model),root=self.root,db=str(self.db_path()),read_only=self.read_only)
+
+    def _start_setup(self):
+        with self.lock:
+            if self.setup.get("busy"):
+                return
+            cancel=threading.Event()
+            self.setup_cancel=cancel
+            self.setup=dict(busy=True,stage="checking",message="正在检测本机的视觉运行环境…",
+                            done=0,total=0,error="",source="")
+        threading.Thread(target=self._run_setup,args=(cancel,),daemon=True,
+                         name="tracefs-visual-setup").start()
+
+    def _run_setup(self,cancel):
+        from . import visual_install
+        def report(stage,message,done=0,total=0):
+            with self.lock:
+                if self.setup_cancel is cancel:
+                    self.setup.update(busy=True,stage=stage,message=message,done=int(done),
+                                      total=int(total),error="")
+        try:
+            result=visual_install.install(self.home,report=report,cancel=cancel)
+            with self.lock:
+                if self.setup_cancel is cancel:
+                    self.setup.update(busy=False,stage="done",message="视觉环境已就绪",
+                                      done=0,total=0,error="",source=result.get("source",""))
+                    self.data.update(error="",phase="")
+            self.inspect()
+        except visual_install.SetupCancelled:
+            with self.lock:
+                if self.setup_cancel is cancel:
+                    self.setup.update(busy=False,stage="cancelled",message="已取消，可稍后继续下载",
+                                      done=0,total=0,error="")
+        except Exception as exc:
+            with self.lock:
+                if self.setup_cancel is cancel:
+                    self.setup.update(busy=False,stage="error",message="配置失败",
+                                      error=str(exc)[:500],done=0,total=0)
 
     def close(self):
         with self.lock:
@@ -175,6 +232,13 @@ class VisualSession:
             if self.read_only and action not in ("status","search","page","result","release"):
                 raise ValueError("此图库仅供查询")
             if action=="status":
+                return self.status()
+            if action=="setup":
+                self._start_setup()
+                return self.status()
+            if action=="cancelSetup":
+                if self.setup_cancel:
+                    self.setup_cancel.set()
                 return self.status()
             if action=="foreground":
                 if self.proc:
@@ -210,6 +274,8 @@ class VisualSession:
                 return self.status()
             if self.data["searching"]:
                 raise ValueError("视觉查询尚未完成")
+            if self.setup.get("busy") and action in ("build","search","page","zoom"):
+                raise ValueError("正在配置视觉环境，请稍候")
             if action in ("select","release","forget"):
                 if self.data["busy"]:
                     raise ValueError("请先暂停索引")

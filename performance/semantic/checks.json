@@ -1,0 +1,44 @@
+{
+  "native": {
+    "ok": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    },
+    "wsl": {
+      "distro": "Ubuntu-24.04",
+      "state": "current",
+      "verified": 3
+    }
+  },
+  "without_weights": {
+    "ok": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "wsl": {
+      "distro": "Ubuntu-24.04",
+      "state": "current",
+      "verified": 3
+    }
+  },
+  "sha256": "612bfb59c20306a60f7aea9adf664eb108491d918f236bf8edb5fe2c3b6b4211",
+  "tests": {
+    "unittest_discover": 67,
+    "gui_live": 2,
+    "independent_repair": 8,
+    "live_wsl": 1,
+    "stage_one_independent": 6
+  }
+}

@@ -25,7 +25,10 @@ const marks={
  restore:'<path d="M3 11a9 9 0 1 1 2.6 7.4M3 5.6V11h5.3M12 7v9m-3.2-3 3.2 3.2 3.2-3.2"/>',
  archive:'<rect x="2.3" y="3.2" width="19.4" height="5" rx="1.7"/><path d="M4 8v10a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 18V8m-10.8 4.5h5.6"/>',
  warning:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.4"/>',
- help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2c0-3.4 5.4-3.2 5.4.2 0 1.8-2.9 2-2.9 4M12 16.7v.2"/>'
+ help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2c0-3.4 5.4-3.2 5.4.2 0 1.8-2.9 2-2.9 4M12 16.7v.2"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-7.5v.4"/>',
+ edit:'<path d="M4 20h4l11-11a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5zM13 7l4 4"/>',
+ trash:'<path d="M4 7h16M9 7V4.5h6V7m-8 0 .9 12a2 2 0 0 0 2 1.8h4.2a2 2 0 0 0 2-1.8L18 7M10 11v5m4-5v5"/>'
 };
 function icon(key){return '<svg class="symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+marks[key]+'</svg>'}
 const folderArt='<div class="folderArt"><div></div></div>';

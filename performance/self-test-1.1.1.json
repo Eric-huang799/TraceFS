@@ -1,0 +1,79 @@
+{
+  "version": "1.1.1",
+  "sha256": {
+    "TraceFS.exe": "D71940F7A18E00D17481D95EACB7518B71C3A24A58D391CD0E695E3AF2FFFD5B",
+    "TraceFS-Agent.exe": "B4345171C64750107F2136F88B4FEF21FF59EE05D28B6806EF4ED1E75B111914"
+  },
+  "desktop": {
+    "ok": true,
+    "version": "1.1.1",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": false,
+    "visual": null
+  },
+  "ai_visual": {
+    "ok": true,
+    "version": "1.1.1",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": true,
+    "visual": {
+      "first": "curve.jpg",
+      "filtered": "curve.WEBP",
+      "reference": "curve.jpg",
+      "mixed": "curve.WEBP",
+      "info": {
+        "completed": 1797498731,
+        "total": 4,
+        "unique": 4
+      },
+      "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "load_ms": 18992,
+      "reference_stage": "index",
+      "text_ms": 4767,
+      "additional_vision_ms": 641,
+      "after_close": "text",
+      "active_mib": 3477.3,
+      "kept_mib": 2697.4,
+      "released": true
+    },
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    }
+  },
+  "mcp": {
+    "version": "1.1.1",
+    "tools": [
+      "tracefs_find_files",
+      "tracefs_search_archive",
+      "tracefs_search_images",
+      "tracefs_trace_output"
+    ],
+    "checks": 10,
+    "visual": true,
+    "packaged": true,
+    "passed": true
+  }
+}

@@ -15,6 +15,7 @@ const crop=hash=>hash.slice(0,8)+'…'+hash.slice(-6);
 const selected=()=>state.rows[state.index];
 const closeMenu=()=>$('#menu').hidden=true;
 const errorMsg=e=>String(e?.message||e).slice(0,460);
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
 function call(op,args={},extra){
  return new Promise((resolve,reject)=>{
   const id=++msgId;
@@ -69,7 +70,7 @@ function nav(){
  $('#navigation').innerHTML='<h3>本机</h3><button id="diskNav">'+icon('search')+'<span>全磁盘</span><small id="driveCount"></small></button><h3>归档库</h3>'+Object.entries(kinds).map(([key,[name,k]])=>{
   const count=key==='all'?db.total:key==='latest'?'':(db.counts[key]||0);
   return `<button data-kind="${key}" class="${!state.label&&state.kind===key?'selected':''}">${icon(k)}<span>${name}</span><small>${count===''?'':count.toLocaleString()}</small></button>`
- }).join('')+'<h3>快照</h3>'+db.snaps.map((s,i)=>`<button class="snap ${state.label===s.label?'selected':''}" title="${esc(s.label+' · '+s.environment+' · '+fmtDate(s.created,true))}" data-snap="${i}">${icon('history')}<span>${esc(s.label)}</span><small>${esc(s.environment.replace(/^wsl:/,'').replace(/^local-/,'本地 '))}</small></button>`).join('');
+ }).join('')+'<h3>快照<span class="hint">右键管理</span></h3>'+db.snaps.map((s,i)=>`<button class="snap ${state.label===s.label?'selected':''}" title="${esc(s.label+' · '+s.environment+' · '+fmtDate(s.created,true))}" data-snap="${i}">${icon('history')}<span>${esc(s.label)}</span><small>${esc(s.environment.replace(/^wsl:/,'').replace(/^local-/,'本地 '))}</small></button>`).join('');
 }
 function resetFilter(){
  if(state.disk)leaveDisk();
@@ -294,77 +295,295 @@ async function locked(work){
  try{await work()}catch(e){showError(e)}
  finally{mutating=false;controls.forEach(b=>b.disabled=false)}
 }
-function create(){
+function create(preset={}){
  const db=state.db;
- modal('新建快照',`<div class="segment"><button class="on" id="local">本地目录</button><button id="linux">WSL</button></div>
+ modal(preset.title||'新建快照',`<div class="segment"><button class="on" id="local">本地目录</button><button id="linux">WSL</button></div>
  <div id="distroWrap" hidden>${inputRow('distro','发行版','Ubuntu-24.04')}</div>
- ${inputRow('source','源目录','','选择要归档的项目目录','选择需要保存的项目文件夹')}
- ${inputRow('repo','归档库',db?.default||'','选择与源目录分开的归档库')}
- ${inputRow('label','快照名称','S'+timestamp())}
+ ${inputRow('source','源目录',preset.source||'','选择要归档的项目目录','选择需要保存的项目文件夹')}
+ ${inputRow('repo','归档库',preset.repo||db?.default||'','选择与源目录分开的归档库')}
+ ${inputRow('label','快照名称',preset.label||'S'+timestamp())}
  <label><input id="only" type="checkbox">仅保存摘要索引</label>
+ <label><input id="bestEffort" type="checkbox">跳过链接、无法读取或正在变化的项目（整盘快照建议勾选）</label>
  <p class="dim" id="limit">默认归档不超过 64 MiB 的单个文件，超出部分只记录摘要。</p>`,'<button class="primary" id="submit">创建快照</button>');
  const mode=linux=>{
   $('#linux').classList.toggle('on',linux);$('#local').classList.toggle('on',!linux);
   $('#distroWrap').hidden=!linux;$('[data-dir="source"]').hidden=linux;
-  $('#source').value='';$('#source').placeholder=linux?'/home/用户名/项目':'选择需要保存的项目文件夹'
+  $('#source').value='';$('#source').placeholder=linux?'/home/用户名/项目':'选择需要保存的项目文件夹';
+  $('#bestEffort').disabled=linux;if(linux)$('#bestEffort').checked=false
  };
  $('#linux').onclick=()=>mode(true);$('#local').onclick=()=>mode(false);
  $('#only').onchange=()=>$('#limit').textContent=$('#only').checked?'仅保存内容摘要，无法从摘要还原原始文件。':'默认归档不超过 64 MiB 的单个文件，超出部分只记录摘要。';
+ $('#source').oninput=()=>{if($('#distroWrap').hidden&&/^[A-Za-z]:[\\/]?$/.test(val('source')))$('#bestEffort').checked=true};
  bindPickers();
+ if(/^[A-Za-z]:[\\/]?$/.test(val('source')))$('#bestEffort').checked=true;
+ $('#submit').onclick=()=>{
+  if(mutating)return;
+  const distro=$('#distroWrap').hidden?'':val('distro');
+  if(!$('#distroWrap').hidden&&!distro){showError(new Error('请填写发行版名称'));return}
+  const label=val('label');
+  const params={source:val('source'),repo:val('repo'),label,distro,only:$('#only').checked,bestEffort:$('#bestEffort').checked};
+  (async()=>{
+   try{
+    mutating=true;
+    await call('createAsync',params);
+    await watchTask('create',{repo:params.repo,label});
+   }catch(e){mutating=false;showError(e)}
+  })()
+ };
+}
+async function runTask(kind,title){
+ mutating=true;
+ modal(title||'正在处理',`<p id="taskMessage">正在准备…</p><div id="taskDetail" class="pathList"></div><div class="buttons"><button class="secondary" id="taskCancel">取消</button><button class="secondary" id="taskClose" hidden>关闭</button></div>`);
+ if($('#dismiss'))$('#dismiss').hidden=true;
+ const show=t=>{
+  $('#taskMessage').textContent=t.message||'正在处理…';
+  const detail=t.total>0?`${t.done} / ${t.total}`:'';
+  $('#taskDetail').textContent=detail;
+ };
+ $('#taskCancel').onclick=async()=>{
+  $('#taskCancel').disabled=true;
+  try{await call('cancelTask')}catch(e){}
+  $('#taskMessage').textContent='正在取消…';
+ };
+ let finished=null;
+ while(true){
+  let t;
+  try{t=await call('taskStatus')}catch(e){mutating=false;sheet.close();showError(e);return null}
+  if(t&&t.kind===kind){
+   show(t);
+   if(!t.busy){finished=t;break}
+  }
+  await pause(250);
+ }
+ if(!finished){mutating=false;sheet.close();showError(new Error('任务状态丢失'));return null}
+ if(finished.error){
+  mutating=false;
+  $('#taskCancel').hidden=true;
+  $('#taskClose').hidden=false;
+  $('#taskMessage').textContent='操作失败：'+finished.error;
+  $('#taskClose').onclick=()=>sheet.close();
+  return null;
+ }
+ mutating=false;
+ sheet.close();
+ return finished;
+}
+async function watchTask(kind,ctx){
+ const titles={create:'创建快照',delete:'删除快照',gc:'清理归档库'};
+ const finished=await runTask(kind,titles[kind]||'正在处理');
+ if(!finished)return;
+ await finishTask(kind,ctx,finished);
+}
+async function finishTask(kind,ctx,t){
+ const result=t.result||{};
+ try{
+  if(kind==='create'){
+   if(t.cancelled||!t.result){notify('已取消创建快照；已写入的归档对象可在「归档库统计与清理」中回收');return}
+   const db=await call('open',{path:ctx.repo});
+   await activate(db,ctx.label);
+   const skipped=result.skipped||0;
+   notify('已创建快照 '+ctx.label+(skipped?`，跳过 ${skipped} 项，可在快照详情中查看`:''));
+  }else if(kind==='delete'){
+   if(t.cancelled&&!result.deleted){notify('已取消删除快照');return}
+   await refreshIndex(ctx.keepLabel);
+   notify(`已删除快照 ${ctx.label}`+(result.freed?`，释放 ${fmtSize(result.freed)}`:'')+(result.failed?.length?`，${result.failed.length} 个对象未能删除`:'')+(result.cancelled?'；对象清理已取消，可稍后用清理功能回收':''));
+  }else if(kind==='gc'){
+   if(t.cancelled&&!t.result){notify('已取消清理');return}
+   await refreshIndex(ctx.keepLabel);
+   notify(`已清理 ${result.removed||0} 个对象，释放 ${fmtSize(result.removed_bytes||0)}`+(result.cancelled?'；已取消，剩余对象可再次清理':'')+(result.failed?.length?`，${result.failed.length} 个未能删除`:''));
+  }
+ }catch(e){showError(e)}
+}
+async function refreshIndex(keep=null){
+ if(!state.db?.repo)return;
+ const query=$('#query').value,kind=state.kind,file=state.file;
+ const db=await call('open',{path:state.db.repo});
+ const label=keep&&db.snaps.some(s=>s.label===keep)?keep:null;
+ await activate(db,label);
+ if(query)$('#query').value=query;
+ state.kind=kind;state.file=file;
+ word();
+ await find();
+}
+function openSnapshot(label){
+ forgetResults();resetFilter();document.body.classList.remove('reveal');
+ state.label=label;nav();find()
+}
+async function snapshotDetails(label){
+ let info;try{info=await call('snapshotInfo',{label})}catch(e){showError(e);return}
+ const rows=[['环境',info.environment],['根目录',info.root],['采集时间',fmtDate(info.created,true)],
+  ['文件版本',diskCount(info.files)],['不同内容',diskCount(info.unique)],
+  ['已归档 / 仅摘要',info.archived+' / '+info.index_only],
+  ['归档占用',fmtSize(info.bytes)],['删除可释放',fmtSize(info.reclaimable)],
+  ['与其它快照共享',fmtSize(info.shared)],['关联运行',info.runs+' 条'],['采集时跳过',info.skipped+' 项']];
+ const skipped=info.skipped_sample?.length?`<p class="dim">部分跳过项目：</p><div class="pathList">${info.skipped_sample.map(x=>`<div>${esc(x.path)}　·　${esc(x.reason)}</div>`).join('')}</div>`:'';
+ modal('快照详情',`<p><b>${esc(info.label)}</b></p><div class="pathList">${rows.map(([k,v])=>`<div><span class="dim">${esc(k)}</span>　${esc(String(v))}</div>`).join('')}</div>${skipped}`);
+}
+function snapshotRename(label){
+ modal('重命名快照',`<p class="truncate">${esc(label)}</p>${inputRow('newLabel','新名称',label)}`,'<button class="primary" id="submit">重命名</button>');
+ $('#newLabel').focus();$('#newLabel').select();
  $('#submit').onclick=()=>locked(async()=>{
-  const distro=$('#distroWrap').hidden?'':val('distro'),label=val('label');
-  if(!$('#distroWrap').hidden&&!distro)throw new Error('请填写发行版名称');
-  const btn=$('#submit');btn.textContent='正在归档…';
-  try{
-   const next=await call('create',{source:val('source'),repo:val('repo'),label,distro,only:$('#only').checked});
-   sheet.close();await activate(next,label);notify('已创建快照 '+label)
-  }finally{btn.textContent='创建快照'}
+  const name=val('newLabel');
+  await call('renameSnapshot',{label,name});
+  sheet.close();
+  await refreshIndex(state.label===label?name:state.label);
+  notify('已重命名为 '+name)
  });
+}
+async function snapshotDelete(label){
+ let info;try{info=await call('snapshotInfo',{label})}catch(e){showError(e);return}
+ modal('删除快照',`<p><b>${esc(label)}</b>　·　${diskCount(info.files)} 个文件　·　占用 ${fmtSize(info.bytes)}</p>
+ <p>删除后可释放约 <b>${fmtSize(info.reclaimable)}</b>；与其它快照共享的 ${fmtSize(info.shared)} 会保留。</p>
+ <label><input id="keepObjects" type="checkbox">保留归档对象（只删除快照记录，不立即释放空间，可用「统计与清理」回收）</label>
+ <p class="dim">此操作不可撤销。该快照的版本、运行记录和跳过记录会一并移除。</p>`,'<button class="primary danger" id="submit">确认删除</button>');
+ $('#submit').onclick=()=>{
+  if(mutating)return;
+  (async()=>{
+   try{
+    mutating=true;
+    await call('deleteSnapshotAsync',{label,keepObjects:$('#keepObjects').checked});
+    await watchTask('delete',{label,keepLabel:state.label===label?null:state.label});
+   }catch(e){mutating=false;showError(e)}
+  })()
+ };
+}
+function restoreDialog({item=null,label=null,whole=false,wholeOnly=false,target='',plan=null}={}){
+ const title=wholeOnly?'恢复整份快照':'恢复文件';
+ const head=item?`<p class="truncate">${esc(item.label)}　·　${esc(item.path)}</p><br>`:
+  `<p class="truncate">${esc(label)}</p><br>`;
+ const toggle=wholeOnly?'':`<div class="segment"><button class="${whole?'':'on'}" id="one">单个文件</button><button class="${whole?'on':''}" id="whole">整份快照</button></div>`;
+ modal(title,`${head}${toggle}
+ ${inputRow('target','恢复到新目录',target||'','选择父目录，将自动填写新目录名','选择父目录或填写一个新目录')}
+ <p class="dim">不会覆盖已有目录。确认恢复前会再次核对归档。</p>
+ <section id="plan"></section>`,'<button class="primary" id="submit">预览并校验</button>');
+ const showPlan=p=>{
+  if(!p){$('#plan').replaceChildren();$('#submit').textContent='预览并校验';return}
+  const token=p.token;
+  const list=token?p.paths:p.issues.map(i=>i.path+' · '+statusNames[i.problem]);
+  $('#plan').innerHTML=`<div class="pathList"><div class="planPath">${esc(val('target'))}</div><b class="${token?'state':'warn'}">${token?'预检通过，待恢复 '+p.count+' 项':p.issueCount+' 项无法恢复，未写入目标目录'}</b>${list.map(v=>`<div>${esc(v)}</div>`).join('')}${(token?p.count:p.issueCount)>100?'<div>仅显示前 100 项</div>':''}</div>`;
+  $('#submit').textContent=token?'确认恢复':'预览并校验';
+ };
+ showPlan(plan);
+ let currentPlan=plan;
+ const reset=()=>{
+  currentPlan=null;showPlan(null);$('#sheet .error').textContent='';
+  if($('#whole'))$('#whole').classList.toggle('on',whole);
+  if($('#one'))$('#one').classList.toggle('on',!whole);
+ };
+ $('#target').oninput=reset;
+ if($('#whole'))$('#whole').onclick=()=>{whole=true;reset()};
+ if($('#one'))$('#one').onclick=()=>{whole=false;reset()};
+ bindPickers();
+ $('#submit').onclick=async()=>{
+  if(mutating)return;
+  const targetPath=val('target');
+  try{
+   mutating=true;
+   if(currentPlan?.token){
+    await call('restoreApplyAsync',{token:currentPlan.token});
+    const done=await runTask('restore','正在恢复文件');
+    if(!done)return;
+    if(done.cancelled||!done.result){
+     notify('已取消恢复，目标目录未写入');
+     restoreDialog({item,label,whole,wholeOnly,target:targetPath});
+     return;
+    }
+    const result=done.result;
+    modal('恢复完成',`<p class="state">${icon('verified')} ${result.verified} 个文件已通过 SHA-256 校验</p><div class="pathList">${esc(result.target)}</div><div class="buttons"><button id="done" class="primary">完成</button></div>`);
+    $('#done').onclick=()=>sheet.close();
+    return;
+   }
+   await call('restorePlanAsync',{item,target:targetPath,whole,label});
+   const finished=await runTask('restorePlan','正在核对归档');
+   if(!finished)return;
+   if(finished.cancelled||!finished.result){
+    notify('已取消恢复预检');
+    restoreDialog({item,label,whole,wholeOnly,target:targetPath});
+    return;
+   }
+   restoreDialog({item,label,whole,wholeOnly,target:targetPath,plan:finished.result});
+  }catch(e){mutating=false;showError(e)}
+ };
+}
+function snapshotRestore(label){
+ restoreDialog({label,whole:true,wholeOnly:true});
+}
+function snapshotAgain(snap){
+ if(snap.environment!=='local'){notify('只能为本地快照再次创建');return}
+ create({title:'新建快照',source:snap.root,repo:state.db.repo})
+}
+function snapshotMenu(index,x,y){
+ const snap=state.db?.snaps?.[index];if(!snap)return;
+ closeMenu();
+ if(!menu('snapMenu',`<p>${esc(snap.label)}　·　${esc(snap.environment)}</p>
+  <button id="snapOpen">${icon('search')}仅在此快照中搜索</button>
+  <button id="snapDetails">${icon('info')}快照详情…</button>
+  <button id="snapRestore">${icon('restore')}恢复整份快照…</button>
+  <button id="snapRename">${icon('edit')}重命名…</button>
+  <button id="snapCopy">${icon('copy')}复制标签</button>
+  <button id="snapAgain">${icon('plus')}对同一目录再建快照…</button>
+  <hr><button id="snapDelete" class="danger">${icon('trash')}删除快照…</button>`))return;
+ const el=$('#menu');
+ el.style.left=Math.max(8,Math.min(x,innerWidth-244))+'px';
+ el.style.top=Math.max(8,Math.min(y,innerHeight-300))+'px';
+ $('#snapOpen').onclick=()=>{closeMenu();openSnapshot(snap.label)};
+ $('#snapDetails').onclick=()=>{closeMenu();snapshotDetails(snap.label)};
+ $('#snapRestore').onclick=()=>{closeMenu();snapshotRestore(snap.label)};
+ $('#snapRename').onclick=()=>{closeMenu();snapshotRename(snap.label)};
+ $('#snapCopy').onclick=()=>{copy(snap.label,'已复制快照标签');closeMenu()};
+ $('#snapAgain').onclick=()=>{closeMenu();snapshotAgain(snap)};
+ $('#snapDelete').onclick=()=>{closeMenu();snapshotDelete(snap.label)};
+}
+async function libraryCleanup(){
+ if(!state.db?.repo)return;
+ try{
+  mutating=true;
+  await call('gcPreviewAsync');
+  const finished=await runTask('gcPreview','正在统计归档库');
+  if(!finished)return;
+  if(finished.cancelled||!finished.result){notify('已取消统计');return}
+  cleanupDialog(state.db.repo,finished.result);
+ }catch(e){mutating=false;showError(e)}
+}
+function cleanupDialog(repo,preview){
+ modal('归档库统计与清理',`<p class="truncate">${esc(repo)}</p>
+ <div class="pathList">
+  <div>快照 ${state.db.snaps.length} 个</div>
+  <div>文件版本 ${diskCount(state.db.total||0)} 个</div>
+  <div>无引用内容记录 ${diskCount(preview.contents)} 条</div>
+  <div>可清理对象 ${diskCount(preview.objects)} 个，共 ${fmtSize(preview.bytes)}</div>
+  <div>缺失对象 ${diskCount(preview.missing)} 个</div>
+ </div>
+ ${preview.missing?`<p class="warn">有 ${preview.missing} 个已归档对象缺失；记录不会被自动删除，请检查归档库。</p>`:''}
+ <p class="dim">清理只删除没有被任何快照引用的对象，不改动其它内容。</p>`,'<button class="primary" id="submit">清理未引用对象</button>');
+ $('#submit').disabled=!preview.objects&&!preview.contents;
+ $('#submit').onclick=()=>{
+  if(mutating)return;
+  (async()=>{
+   try{
+    mutating=true;
+    await call('gcAsync');
+    await watchTask('gc',{keepLabel:state.label});
+   }catch(e){mutating=false;showError(e)}
+  })()
+ };
 }
 function restore(){
  if(!state.info)return;
  const item=selected();
- let whole=false,token=null;
- modal('恢复文件',`<p class="truncate">${esc(item.label)}　·　${esc(item.path)}</p><br>
- <div class="segment"><button class="on" id="one">单个文件</button><button id="whole">整份快照</button></div>
- ${inputRow('target','恢复到新目录','','选择父目录，将自动填写新目录名','选择父目录或填写一个新目录')}
- <p class="dim" >不会覆盖已有目录。确认恢复前会再次核对归档。</p>
- <section id="plan"></section>`,'<button class="primary" id="submit">预览并校验</button>');
- const reset=()=>{
-  token=null;$('#submit').textContent='预览并校验';$('#plan').replaceChildren();$('#sheet .error').textContent='';
-  $('#whole').classList.toggle('on',whole);$('#one').classList.toggle('on',!whole)
- };
- $('#target').oninput=reset;
- $('#whole').onclick=()=>{whole=true;reset()};$('#one').onclick=()=>{whole=false;reset()};
- bindPickers();
- $('#submit').onclick=()=>locked(async()=>{
-  const btn=$('#submit');
-  if(token){
-   btn.textContent='正在恢复…';
-   try{
-    const result=await call('apply',{token});
-    modal('恢复完成',`<p class="state">${icon('verified')} ${result.verified} 个文件已通过 SHA-256 校验</p><div class="pathList">${esc(result.target)}</div><div class="buttons"><button id="done" class="primary">完成</button></div>`);
-    $('#done').onclick=()=>sheet.close()
-   }catch(e){reset();throw e}
-  }else{
-   btn.textContent='正在核对…';
-   try{
-    const plan=await call('plan',{item,target:val('target'),whole});
-    token=plan.token;
-    const list=token?plan.paths:plan.issues.map(i=>i.path+' · '+statusNames[i.problem]);
-    $('#plan').innerHTML=`<div class="pathList"><div class="planPath">${esc(val('target'))}</div><b class="${token?'state':'warn'}">${token?'预检通过，待恢复 '+plan.count+' 项':plan.issueCount+' 项无法恢复，未写入目标目录'}</b>${list.map(v=>`<div>${esc(v)}</div>`).join('')}${(token?plan.count:plan.issueCount)>100?'<div>仅显示前 100 项</div>':''}</div>`
-   }finally{btn.textContent=token?'确认恢复':'预览并校验'}
-  }
- })
+ restoreDialog({item});
 }
 function menu(cls,html){
  const el=$('#menu');
  if(!el.hidden&&el.className===cls){closeMenu();return false}
- el.className=cls;el.innerHTML=html;el.hidden=false;return true
+ el.className=cls;el.innerHTML=html;
+ el.style.left=el.style.top=el.style.bottom=el.style.right='';
+ el.hidden=false;return true
 }
 function libraryMenu(){
- if(!menu('libraryMenu',`<p>${esc(state.db?.repo||'尚未选择归档库')}</p><hr><button id="openLib">${icon('folder')}打开归档库…</button><hr><button id="help">${icon('help')}使用说明</button>`))return;
+ if(!menu('libraryMenu',`<p>${esc(state.db?.repo||'尚未选择归档库')}</p><hr><button id="openLib">${icon('folder')}打开归档库…</button><button id="libClean">${icon('info')}归档库统计与清理…</button><hr><button id="help">${icon('help')}使用说明</button>`))return;
  $('#openLib').onclick=async()=>{closeMenu();const path=await call('pickDir',{title:'打开归档库，选择包含 catalog.sqlite3 的目录'});if(path)await changeLibrary('open',{path})};
+ $('#libClean').onclick=()=>{closeMenu();libraryCleanup()};
  $('#help').onclick=()=>{
   closeMenu();
   modal('TraceFS　'+state.db.version,`<p>按文件名、路径或后缀搜索。只记得画面时，选择「视觉搜图」。</p>
@@ -422,6 +641,17 @@ function setup(){
   if(b.dataset.snap)state.label=state.db.snaps[+b.dataset.snap].label;
   nav();find()
  };
+ $('#navigation').oncontextmenu=e=>{
+  const b=e.target.closest('.snap');if(!b)return;
+  e.preventDefault();snapshotMenu(+b.dataset.snap,e.clientX,e.clientY)
+ };
+ $('#navigation').onkeydown=e=>{
+  const b=e.target.closest?.('.snap');if(!b)return;
+  if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){
+   e.preventDefault();const r=b.getBoundingClientRect();
+   snapshotMenu(+b.dataset.snap,r.left+24,r.bottom-6)
+  }
+ };
  $('#list').onclick=e=>{const r=e.target.closest('[data-idx]');if(r&&+r.dataset.idx!==state.index)chooseRow(+r.dataset.idx)};
  $('#list').ondblclick=e=>{if(e.target.closest('[data-idx]'))zoom()};
  $('#columns').onclick=e=>{
@@ -432,7 +662,7 @@ function setup(){
  $('#showNav').onclick=()=>{document.body.classList.remove('collapsed');document.body.classList.add('reveal')};
  $('#hideNav').onclick=()=>{document.body.classList.add('collapsed');document.body.classList.remove('reveal')};
  $('#scrim').onclick=()=>document.body.classList.remove('reveal');
- $('#recover').onclick=restore;$('#create').onclick=create;
+ $('#recover').onclick=restore;$('#create').onclick=()=>create();
  $('#choose').onclick=async()=>{
   if(!state.db?.repo){notify('请先打开归档库或新建快照');return}
   await selectFile(await call('pickFile'))
@@ -496,8 +726,11 @@ async function diagnostics(){
   $('#source').value=dest;
   $('#repo').value=dest+'-库';$('#label').value='Test';
   $('#submit').click();
-  for(let i=0;i<200&&(mutating||state.label!=='Test'||!state.info);i++)await delay(35);
+  for(let i=0;i<300&&(mutating||state.label!=='Test'||state.rows.length!==3);i++)await delay(35);
   await until('#preview');assert(state.label==='Test'&&state.rows.length===3,'snapshot '+state.label+' '+state.rows.length);
+  const snapBtn=$$('.snap').find(b=>b.textContent.includes('Test'));assert(snapBtn,'snapshot row');
+  snapBtn.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:120,clientY:120}));
+  assert(!$('#menu').hidden&&$('#snapDetails')&&$('#snapDelete'),'snapshot context menu');closeMenu();
   await changeLibrary('demo');
   if(testOptions.get('ai')==='1'){
    const ready=async selector=>{

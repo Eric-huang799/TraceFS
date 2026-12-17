@@ -1,6 +1,6 @@
-# TraceFS 1.1.0 · 本地视觉搜图和运行追溯
+# TraceFS 1.1.1 · 本地视觉搜图和运行追溯
 
-Windows x64　·　2026-12-16
+Windows x64　·　2026-12-17
 
 ## 视觉搜图
 
@@ -18,11 +18,15 @@ Windows x64　·　2026-12-16
 
 ## 在另一台电脑配置视觉搜图
 
-便携包和源码包均不包含权重或 PyTorch。将已校验的 `models\Qwen3-VL-Embedding-2B` 文件夹放在新 EXE 旁相同位置。也可将 `TRACEFS_VL_DIR` 设为含 `model.safetensors` 的完整目录，或将 `TRACEFS_MODELS` 指向所有模型的父目录。默认 Python 为 `C:\ProgramData\anaconda3\python.exe`，其他位置可用 `TRACEFS_VISUAL_PYTHON` 指定解释器绝对路径。
+打开「视觉搜图」后按提示点击「下载并配置」。程序会先检查本机已有的 Miniconda/Anaconda 环境（常见安装位置及其中的命名环境），对候选解释器运行一次导入测试：通过就直接复用，不下载运行时，也不改动该环境。没有可用环境时，再从 [TraceFS-models](https://github.com/Eric-huang799/TraceFS-models) 的 Release 下载便携运行时（约 148 MB 压缩，解压约 543 MB；内置 CPython 3.12.7 与 CPU 版 PyTorch、Transformers，不需要 conda 或系统 Python）。
 
-本机验证环境为 Python 3.12.7、PyTorch 2.11.0+cu128、Transformers 4.57.6、Pillow 11.3.0、NumPy 2.4.6。环境需包含与 PyTorch 匹配的 torchvision、safetensors 以及 Transformers 依赖。CUDA 可用时优先使用显卡，否则使用 CPU。使用系统本地安装的 Python 包，建议仅指定可信的解释器和环境。
+随后查找并校验已有的 `Qwen3-VL-Embedding-2B` 模型（11 个文件，共 4,271,028,116 字节）；没有完整模型时下载 4.27 GB 权重。下载可取消、可断点续传。选定的解释器和模型目录保存在 `%LOCALAPPDATA%\TraceFS\visual-runtime.json`。安装位置为 `%LOCALAPPDATA%\TraceFS\runtime\visual-py312\python\python.exe` 与 `%LOCALAPPDATA%\TraceFS\models\Qwen3-VL-Embedding-2B`；程序目录旁已有模型或运行时也会被复用。
 
-权重来自 [Qwen 官方发布页](https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B/tree/9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda)，固定版本 `9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda`。源码 `tracefs/visual_model.json` 列出全部 11 个文件和 SHA-256，共 4,271,028,116 字节。只需这些文件。程序启动推理进程时校验它们，无需下载或执行模型仓库的 Python 代码。
+探测顺序为：`TRACEFS_VISUAL_PYTHON` → 已保存配置 → 可用 conda 环境 → 已有便携运行时 → 下载。`TRACEFS_VISUAL_PYTHON` 需指向 Python 3.11+ 的解释器，且能导入 torch、torchvision、transformers、Pillow、NumPy、safetensors 与 Qwen3VL 相关类。也可用 `TRACEFS_MODELS` 指向含 `Qwen3-VL-Embedding-2B` 的父目录，或用 `TRACEFS_VL_DIR` 直接指向模型目录；`TRACEFS_MODEL_BASE_URL`、`TRACEFS_RUNTIME_BASE_URL` 可把下载源换成镜像。
+
+本机验证环境为 Python 3.12.7、PyTorch 2.11.0+cu128、Transformers 4.57.6、Pillow 11.3.0、NumPy 2.4.6。环境需包含与 PyTorch 匹配的 torchvision、safetensors 以及 Transformers 依赖。CUDA 可用时优先使用显卡，否则使用 CPU；便携运行时只提供 CPU 版本。使用系统本地安装的 Python 包，建议仅指定可信的解释器和环境。
+
+权重来自 [Qwen 官方发布页](https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B/tree/9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda)，固定版本 `9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda`。`tracefs/visual_install.json` 记录模型与运行时的文件大小、SHA-256 和下载地址；源码 `tracefs/visual_model.json` 另列出推理时逐个校验的 11 个文件。程序启动推理进程时校验它们，无需下载或执行模型仓库的 Python 代码。
 
 ## 归档库的按描述找图
 
@@ -61,11 +65,11 @@ EXE 内含归档功能所需的 Python 和推理扩展。普通搜索不需要�
 | [Oprel](https://github.com/ragultv/Oprel/blob/main/docs/external/hardware_guide.md) | 查阅官方文档和 0.7.2 包依赖，未做速度实测 | 其硬件适配和运行库管理功能较全。本版需要固定的离线加载路径，选择直接绑定。 |
 | Ollama | 早期原型用于获取和验证权重，最终 EXE 在服务关闭时通过测试 | 已移除运行时的相关接口与探测。 |
 
-同一台机器上，两个 Python 方案都用同样的 MiniCPM-V 权重和两张合成图做了可运行性检查。默认加速的 NobodyWho 处理第一张和第二张约为 12.19 秒、0.96 秒，llama-cpp-python 的 CPU 版本约为 19.24 秒、18.31 秒。首次模型载入另计。设备路径和输出长度有差异，只有两张图，这组数值仅用于本机工程选型。两条路径都产生过不准确的图形描述。
+同一台机器上，两个 Python 方案都用同样的 MiniCPM-V 权重和两张测试图做了可运行性检查。默认加速的 NobodyWho 处理第一张和第二张约为 12.19 秒、0.96 秒，llama-cpp-python 的 CPU 版本约为 19.24 秒、18.31 秒。首次模型载入另计。设备路径和输出长度有差异，只有两张图，这组数值仅用于本机工程选型。两条路径都产生过不准确的图形描述。
 
 ## 本机实测
 
-Windows 11，RTX 5080 Laptop 16 GB，Python 3.12.7。两组自动生成的图分别放入独立临时库。每组 8 张不同内容，各做 A、B 两次快照。每次查询在组内 8 张中排序。同一内容只处理一次，再建一遍均新增 0 张。下表是本次测量记录，未经独立真实照片集验证。
+Windows 11，RTX 5080 Laptop 16 GB，Python 3.12.7。两组测试图分别放入独立临时库。每组 8 张不同内容，各做 A、B 两次快照。每次查询在组内 8 张中排序。同一内容只处理一次，再建一遍均新增 0 张。下表是本次测量记录，未经独立真实照片集验证。
 
 | 数据组 | 目标排第一 | 目标进前三 | 首轮建索引 | 已加载后查询中位数 |
 | --- | ---: | ---: | ---: | ---: |
@@ -98,4 +102,4 @@ python -B -m benchmarks.semantic_smoke work\ai-trends --challenge
 3. 采集器保存经过双向换算的 WSL 挂载路径，禁止恢复到对应宿主源目录内部。旧库缺少映射时可以识别常规 /mnt/盘符 路径，旧的自定义挂载建议重采集。
 4. 输出分别记录新生成、内容变化或文件实例替换。只改时间、原地覆盖相同字节无法证明生成，拒绝认作成功输出。自动记录表示前后观察结果，不能排除其他进程同时写入。
 
-通过 [TraceFS Skill](agent.md) 可让本机 Agent 在授权范围内搜索文件、查询已建视觉索引和追溯归档。恢复仍由桌面版或命令行完成。
+通过 [Agent 接入](agent.md)可授权本机 MCP 客户端搜索指定目录、查询已建视觉索引和追溯归档。恢复仍由桌面版或命令行完成。

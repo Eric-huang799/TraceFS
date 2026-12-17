@@ -6,9 +6,13 @@ import hashlib
 from pathlib import Path, PurePosixPath
 import subprocess
 import tempfile
+import threading
+import time
 
 from . import catalog, store
 from .experiment import attempt
+from .maintenance import maintenance
+from .ops import OperationCancelled
 
 PROJECT = Path(__file__).resolve().parents[1]
 NO_CONSOLE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -27,7 +31,7 @@ def read(stream):
     return obj
 
 
-def receive_object(repo, stream, size, saved):
+def receive_object(repo, stream, size, saved, cancel=None):
     temp = data = None
     try:
         if saved and size <= store.BLOCK:
@@ -39,6 +43,8 @@ def receive_object(repo, stream, size, saved):
                 temp = Path(f.name)
                 remaining = size
                 while remaining:
+                    if cancel is not None and cancel.is_set():
+                        raise OperationCancelled()
                     block = stream.read(min(remaining, store.BLOCK))
                     if not block:
                         raise ValueError("WSL 对象传输中断")
@@ -57,7 +63,8 @@ def receive_object(repo, stream, size, saved):
             temp.unlink(missing_ok=True)
 
 
-def receive(repo, stream, label, env, limit, job, finish, expected_root=None):
+def receive(repo, stream, label, env, limit, job, finish, expected_root=None,
+            progress=None, cancel=None):
     header = read(stream)
     root = header.get("root", "")
     if not root.startswith("/") or (expected_root and root != expected_root):
@@ -72,7 +79,11 @@ def receive(repo, stream, label, env, limit, job, finish, expected_root=None):
         job.update(observed)
 
     def entries():
+        count = total = 0
+        last = 0.0
         while True:
+            if cancel is not None and cancel.is_set():
+                raise OperationCancelled()
             meta = read(stream)
             if meta.get("done") is True:
                 finish()
@@ -81,7 +92,13 @@ def receive(repo, stream, label, env, limit, job, finish, expected_root=None):
             if (not name or any(p in ("", ".", "..") for p in name.split("/"))
                     or type(size) is not int or size < 0 or saved is not (size <= limit)):
                 raise ValueError("WSL 文件条目不合法")
-            yield name, receive_object(repo, stream, size, saved), size, saved, meta.get("mtime_ns")
+            digest = receive_object(repo, stream, size, saved, cancel=cancel)
+            count += 1
+            total += size
+            if progress is not None and time.monotonic() - last >= 0.4:
+                last = time.monotonic()
+                progress("scan", f"已接收 {count} 个文件，{total:,} 字节，当前：{name}", count, 0)
+            yield name, digest, size, saved, meta.get("mtime_ns")
 
     host = header.get("host_path")
     if host:
@@ -105,7 +122,7 @@ def running():
 
 
 @contextmanager
-def worker(distro, request):
+def worker(distro, request, cancel=None):
     if not distro.strip() or distro.startswith("-") or any(c in distro for c in "/\\\r\n"):
         raise ValueError("无效的发行版名称")
     cmd = ["wsl.exe", "--distribution", distro, "--cd", str(PROJECT), "--exec",
@@ -113,6 +130,23 @@ def worker(distro, request):
     with tempfile.TemporaryFile() as err, subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, creationflags=NO_CONSOLE
     ) as p:
+        stop = threading.Event()
+
+        def watch():
+            while not stop.wait(0.2):
+                if p.poll() is not None:
+                    return
+                if cancel is not None and cancel.is_set():
+                    try:
+                        p.kill()
+                    except OSError:
+                        pass
+                    return
+
+        watcher = None
+        if cancel is not None:
+            watcher = threading.Thread(target=watch, daemon=True, name="tracefs-wsl-cancel")
+            watcher.start()
         try:
             p.stdin.write(json.dumps(request).encode("ascii") + b"\n")
             p.stdin.close()
@@ -123,6 +157,7 @@ def worker(distro, request):
 
             yield p.stdout, finish
         finally:
+            stop.set()
             if p.poll() is None:
                 p.kill()
 
@@ -141,12 +176,22 @@ def source_path(repo, directory):
     return path
 
 
-def capture(repo, directory, label, distro, limit, job):
+def capture(repo, directory, label, distro, limit, job, progress=None, cancel=None):
+    if cancel is not None and cancel.is_set():
+        raise OperationCancelled()
     path = source_path(repo, directory)
     env = "wsl:" + distro
     request = dict(action="collect", root=str(path), limit=limit, job=job)
-    with attempt(repo, path, label, env, job), worker(distro, request) as (stream, finish):
-        return receive(repo, stream, label, env, limit, job, finish, str(path))
+    with maintenance(repo):
+        try:
+            with attempt(repo, path, label, env, job), \
+                    worker(distro, request, cancel=cancel) as (stream, finish):
+                return receive(repo, stream, label, env, limit, job, finish, str(path),
+                               progress=progress, cancel=cancel)
+        except Exception:
+            if cancel is not None and cancel.is_set():
+                raise OperationCancelled()
+            raise
 
 
 def verify_live(matches):

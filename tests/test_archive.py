@@ -133,10 +133,20 @@ class ArchiveCase(Workspace):
         self.cli("restore", "V1", "--to", target, code=1)
         self.assertEqual((target / "loss.png").read_bytes(), b"keep me")
 
-    def test_reject_archive_inside_source_before_writing(self):
+    def test_archive_inside_source_is_excluded_from_snapshot(self):
         self.repo = self.src / ".tracefs"
-        self.cli("snapshot", self.src, "--label", "V1", code=1)
-        self.assertFalse(self.repo.exists())
+        (self.src / ".tracefs").mkdir()
+        (self.src / ".tracefs" / "marker.txt").write_bytes(b"do not archive")
+        result = self.cli("snapshot", self.src, "--label", "V1")
+        self.assertEqual(result["files"], 3)
+        self.assertTrue((self.repo / "catalog.sqlite3").is_file())
+        db = sqlite3.connect(self.repo / "catalog.sqlite3")
+        try:
+            rows = db.execute(
+                "SELECT count(*) FROM versions WHERE path LIKE '.tracefs/%'").fetchone()[0]
+        finally:
+            db.close()
+        self.assertEqual(rows, 0)
 
     def test_restored_copy_cannot_be_written_back_into_source(self):
         self.snap()

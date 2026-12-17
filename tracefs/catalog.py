@@ -1,10 +1,14 @@
 """A snapshot becomes visible only when its entire manifest commits."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import PurePosixPath
+import os
+from pathlib import Path, PurePosixPath
 import sqlite3
+import time
 
 from . import collect, store
+from .maintenance import maintenance
+from .ops import OperationCancelled
 
 
 SCHEMA = """
@@ -73,6 +77,12 @@ CREATE TABLE IF NOT EXISTS observations(
     environment TEXT NOT NULL, root TEXT NOT NULL, label TEXT NOT NULL, run TEXT NOT NULL,
     started TEXT NOT NULL, finished TEXT NOT NULL, error TEXT
 );
+CREATE TABLE IF NOT EXISTS skipped(
+    snapshot INTEGER NOT NULL REFERENCES snapshots(id),
+    path TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    PRIMARY KEY(snapshot, path)
+);
 """
 
 
@@ -99,6 +109,12 @@ def catalog(repo, create=False):
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
         if create:
+            # WAL lets other processes keep reading while a long snapshot writer
+            # holds its transaction (the maintenance lock still excludes writers).
+            try:
+                con.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError:
+                pass
             con.executescript(SCHEMA)
             if not con.execute("SELECT 1 FROM library_info WHERE singleton=1").fetchone():
                 if con.execute("SELECT 1 FROM snapshots LIMIT 1").fetchone():
@@ -114,24 +130,62 @@ def catalog(repo, create=False):
 
 def local_root(repo, directory, label, env):
     root = collect.absolute(directory)
-    collect.separate(repo, root)
+    if root.is_relative_to(Path(repo).resolve()):
+        raise ValueError("工作目录不能位于归档库内")
     if not root.is_dir() or not label.strip() or not env.strip():
         raise ValueError("请指定存在的源目录、非空标签和环境名")
     root = root.resolve(strict=True)
-    collect.separate(repo.resolve(), root)
+    if root.is_relative_to(Path(repo).resolve()):
+        raise ValueError("工作目录不能位于归档库内")
     if env.casefold().startswith("wsl:"):
         raise ValueError("wsl: 环境由 --wsl 参数指定")
     return root
 
 
-def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observation=None):
+def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observation=None,
+             best_effort=False, progress=None, cancel=None):
     root = local_root(repo, directory, label, env)
-    rows = ((p.relative_to(root).as_posix(), *store.capture(repo, p, limit, timed=True))
-            for p in collect.scan(root))
-    return publish(repo, str(root), label, env, rows, observation)
+    repo_path = Path(repo).resolve()
+    excluded = (repo_path,) if repo_path.is_relative_to(root) else ()
+    skipped = []
+    done = {"files": 0, "bytes": 0, "last": 0.0}
+
+    def report(force=False):
+        if progress is None:
+            return
+        now = time.monotonic()
+        if force or now - done["last"] >= 0.4:
+            done["last"] = now
+            progress("scan", f"已处理 {done['files']} 个文件，{done['bytes']:,} 字节，"
+                             f"跳过 {len(skipped)} 项", done["files"], 0)
+
+    def rows():
+        if progress is not None:
+            progress("scan", "正在扫描目录…", 0, 0)
+        for path in collect.scan(root, best_effort=best_effort, exclude=excluded,
+                                 skipped=skipped, cancel=cancel):
+            if cancel is not None and cancel.is_set():
+                raise OperationCancelled()
+            try:
+                item = (path.relative_to(root).as_posix(),
+                        *store.capture(repo, path, limit, timed=True, cancel=cancel))
+            except (OSError, ValueError) as exc:
+                if not best_effort:
+                    raise
+                name = path.relative_to(root).as_posix()
+                skipped.append((name, ("无法归档：" + str(exc))[:240]))
+                report()
+                continue
+            done["files"] += 1
+            done["bytes"] += item[2]
+            yield item
+            report()
+
+    with maintenance(repo):
+        return publish(repo, str(root), label, env, rows(), observation, skipped=skipped)
 
 
-def publish(repo, root, label, env, rows, observation=None, host_path=None):
+def publish(repo, root, label, env, rows, observation=None, host_path=None, skipped=None):
     """Consume the complete local or remote stream within one catalog transaction."""
     from .record import bind
     with catalog(repo, create=True) as db:
@@ -164,9 +218,12 @@ def publish(repo, root, label, env, rows, observation=None, host_path=None):
                                    WHERE snapshot=? AND archived=0""", (sid,)).fetchone()[0]
         versions = db.execute("SELECT count(*) FROM versions").fetchone()[0]
         objects, stored = db.execute(totals).fetchone()
+        for name, reason in skipped or ():
+            db.execute("INSERT OR REPLACE INTO skipped VALUES(?,?,?)", (sid, name, reason))
         result = dict(label=label, files=count, index_only=index_only, versions=versions,
                       new_objects=objects-prior_count, added_bytes=stored-prior_size,
-                      objects=objects, environment=env, root=str(root))
+                      objects=objects, environment=env, root=str(root),
+                      skipped=len(skipped) if skipped else 0)
         if observation is not None:
             result.update(bind(db, sid, label, observation))
         return result
@@ -195,3 +252,236 @@ def manifest(db, sid, file=None):
     if file is not None:
         return db.execute(query + " AND path=?", (sid, file)).fetchall()
     return db.execute(query + " ORDER BY path", (sid,)).fetchall()
+
+
+def _has_table(db, name):
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                           (name,)).fetchone())
+
+
+def _exclusive_contents(db, sid):
+    return db.execute("""SELECT c.sha256,c.size,c.archived FROM contents c
+        WHERE c.sha256 IN (SELECT sha256 FROM versions WHERE snapshot=?)
+          AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.sha256=c.sha256 AND v.snapshot<>?)""",
+                      (sid, sid)).fetchall()
+
+
+def snapshot_info(db, label):
+    snap = by_label(db, label)
+    sid = snap["id"]
+    files = db.execute("SELECT count(*) FROM versions WHERE snapshot=?", (sid,)).fetchone()[0]
+    unique = db.execute("SELECT count(DISTINCT sha256) FROM versions WHERE snapshot=?",
+                        (sid,)).fetchone()[0]
+    archived = db.execute("""SELECT count(*) FROM versions v JOIN contents c ON c.sha256=v.sha256
+                             WHERE v.snapshot=? AND c.archived=1""", (sid,)).fetchone()[0]
+    total = db.execute("""SELECT coalesce(sum(c.size),0) FROM contents c WHERE c.archived=1
+                          AND c.sha256 IN (SELECT sha256 FROM versions WHERE snapshot=?)""",
+                       (sid,)).fetchone()[0]
+    reclaimable = db.execute("""SELECT coalesce(sum(c.size),0) FROM contents c WHERE c.archived=1
+        AND c.sha256 IN (SELECT sha256 FROM versions WHERE snapshot=?)
+        AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.sha256=c.sha256 AND v.snapshot<>?)""",
+                             (sid, sid)).fetchone()[0]
+    runs = db.execute("SELECT count(*) FROM runs WHERE snapshot=?", (sid,)).fetchone()[0]
+    skipped, sample = 0, []
+    if _has_table(db, "skipped"):
+        skipped = db.execute("SELECT count(*) FROM skipped WHERE snapshot=?", (sid,)).fetchone()[0]
+        sample = [dict(row) for row in db.execute(
+            "SELECT path,reason FROM skipped WHERE snapshot=? ORDER BY path LIMIT 20", (sid,))]
+    return dict(label=snap["label"], environment=snap["environment"], root=snap["root"],
+                created=snap["created"], files=files, unique=unique, archived=archived,
+                index_only=files-archived, bytes=total, reclaimable=reclaimable,
+                shared=total-reclaimable, runs=runs, skipped=skipped, skipped_sample=sample)
+
+
+def rename_snapshot(db, label, new_label):
+    new_label = new_label.strip()
+    if not new_label:
+        raise ValueError("请填写非空的快照名称")
+    snap = by_label(db, label)
+    if new_label == snap["label"]:
+        return dict(previous=label, label=label, renamed=False)
+    if db.execute("SELECT 1 FROM snapshots WHERE label=?", (new_label,)).fetchone():
+        raise ValueError(f"快照名已存在 {new_label}")
+    db.execute("UPDATE snapshots SET label=? WHERE id=?", (new_label, snap["id"]))
+    if _has_table(db, "observations"):
+        db.execute("UPDATE observations SET label=? WHERE run_id IN (SELECT id FROM runs WHERE snapshot=?)",
+                   (new_label, snap["id"]))
+        db.execute("UPDATE observations SET label=? WHERE run_id IS NULL AND label=? AND environment=?",
+                   (new_label, snap["label"], snap["environment"]))
+    return dict(previous=label, label=new_label, renamed=True)
+
+
+def _vacuum(path):
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute("VACUUM")
+    finally:
+        connection.close()
+
+
+def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=False,
+                    progress=None, cancel=None):
+    repo = Path(repo)
+
+    def stopped():
+        if cancel is not None and cancel.is_set():
+            raise OperationCancelled()
+
+    stopped()
+    with maintenance(repo):
+        exclusive = []
+        with catalog(repo) as db:
+            snap = by_label(db, label)
+            sid = snap["id"]
+            info = snapshot_info(db, label)
+            exclusive = _exclusive_contents(db, sid)
+            planned = sum(row["size"] for row in exclusive if row["archived"])
+            if dry_run:
+                return dict(label=label, deleted=False, dry_run=True, files=info["files"],
+                            unique=info["unique"], reclaimable=info["reclaimable"], planned=planned,
+                            objects=len([row for row in exclusive if row["archived"]]),
+                            keep_objects=keep_objects, info=info)
+            stopped()
+            if progress is not None:
+                progress("database", "正在删除快照记录…", 0, 0)
+            if _has_table(db, "output_evidence"):
+                db.execute("DELETE FROM output_evidence WHERE run_id IN "
+                           "(SELECT id FROM runs WHERE snapshot=?)", (sid,))
+            if _has_table(db, "observations"):
+                db.execute("DELETE FROM observations WHERE run_id IN "
+                           "(SELECT id FROM runs WHERE snapshot=?)", (sid,))
+                db.execute("DELETE FROM observations WHERE run_id IS NULL AND label=? AND environment=?",
+                           (snap["label"], snap["environment"]))
+            for table, column in (("run_files", "snapshot"), ("runs", "snapshot"),
+                                  ("version_times", "snapshot"), ("versions", "snapshot"),
+                                  ("mounted_sources", "snapshot"), ("skipped", "snapshot")):
+                if _has_table(db, table):
+                    db.execute(f"DELETE FROM {table} WHERE {column}=?", (sid,))
+            if not keep_objects and exclusive:
+                db.executemany("DELETE FROM contents WHERE sha256=?",
+                               [(row["sha256"],) for row in exclusive])
+            stopped()
+            db.execute("DELETE FROM snapshots WHERE id=?", (sid,))
+        removed, failed = [], []
+        objects = [row for row in exclusive if row["archived"]] if not keep_objects else []
+        cancelled = False
+        for index, row in enumerate(objects, 1):
+            if cancel is not None and cancel.is_set():
+                cancelled = True
+                break
+            if progress is not None:
+                progress("objects", f"正在删除归档对象 {index}/{len(objects)}", index, len(objects))
+            path = store.object_path(repo, row["sha256"])
+            try:
+                if path.is_symlink() or path.is_junction():
+                    raise OSError("对象路径是链接，未删除")
+                if path.is_file():
+                    path.unlink()
+                    removed.append(row["sha256"])
+            except OSError as exc:
+                failed.append(dict(sha256=row["sha256"], error=str(exc)))
+        removed_set = set(removed)
+        freed = sum(row["size"] for row in exclusive if row["sha256"] in removed_set)
+        if vacuum and not cancelled:
+            if progress is not None:
+                progress("vacuum", "正在压缩数据库…", 0, 0)
+            _vacuum(repo / "catalog.sqlite3")
+        return dict(label=label, deleted=True, dry_run=False, files=info["files"],
+                    unique=info["unique"], reclaimable=info["reclaimable"], freed=freed,
+                    objects=len(removed), failed=failed, keep_objects=keep_objects, info=info,
+                    cancelled=cancelled)
+
+
+def _object_files(repo, cancel=None):
+    root = Path(repo) / "objects"
+    if not root.is_dir() or root.is_symlink() or root.is_junction():
+        return
+    with os.scandir(root) as buckets:
+        for bucket in buckets:
+            if bucket.is_symlink() or (getattr(bucket, "is_junction", None) and bucket.is_junction()):
+                continue
+            if not bucket.is_dir(follow_symlinks=False):
+                continue
+            with os.scandir(bucket.path) as files:
+                for entry in files:
+                    if cancel is not None and cancel.is_set():
+                        raise OperationCancelled()
+                    if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
+                        continue
+                    digest = bucket.name + entry.name
+                    if store.SHA.fullmatch(digest):
+                        yield digest, Path(entry.path), entry.stat(follow_symlinks=False).st_size
+
+
+def gc(repo, *, dry_run=False, progress=None, cancel=None):
+    repo = Path(repo)
+
+    def stopped():
+        if cancel is not None and cancel.is_set():
+            raise OperationCancelled()
+
+    stopped()
+    with maintenance(repo):
+        if progress is not None:
+            progress("scan", "正在检查归档库…", 0, 0)
+        with catalog(repo) as db:
+            contents = {row["sha256"]: dict(size=row["size"], archived=row["archived"])
+                        for row in db.execute("SELECT sha256,size,archived FROM contents")}
+            orphans = [dict(row) for row in db.execute("""SELECT c.sha256,c.size,c.archived FROM contents c
+                WHERE NOT EXISTS (SELECT 1 FROM versions v WHERE v.sha256=c.sha256)""")]
+        orphan_shas = {row["sha256"] for row in orphans}
+        delete_files = {}
+        scanned = 0
+        last = 0.0
+        for digest, path, size in _object_files(repo, cancel=cancel):
+            scanned += 1
+            if progress is not None and time.monotonic() - last >= 0.4:
+                last = time.monotonic()
+                progress("scan", f"正在检查对象文件，已扫描 {scanned} 个…", scanned, 0)
+            meta = contents.get(digest)
+            if meta is None or meta["archived"] != 1 or digest in orphan_shas:
+                delete_files[digest] = (path, size)
+        for row in orphans:
+            stopped()
+            if row["archived"]:
+                path = store.object_path(repo, row["sha256"])
+                if path.is_file():
+                    delete_files.setdefault(row["sha256"], (path, row["size"]))
+        missing = []
+        for index, (sha, meta) in enumerate(contents.items(), 1):
+            if index % 500 == 0:
+                stopped()
+            if meta["archived"] and sha not in orphan_shas \
+                    and not store.object_path(repo, sha).is_file():
+                missing.append(sha)
+        planned = sum(size for _, size in delete_files.values())
+        if dry_run:
+            return dict(dry_run=True, contents=len(orphans), objects=len(delete_files),
+                        bytes=planned, missing=len(missing), missing_sample=missing[:10],
+                        removed=0, removed_bytes=0, failed=[], cancelled=False)
+        stopped()
+        if orphans:
+            with catalog(repo) as db:
+                db.executemany("DELETE FROM contents WHERE sha256=?",
+                               [(row["sha256"],) for row in orphans])
+        removed, failed = [], []
+        cancelled = False
+        total = len(delete_files)
+        for index, (digest, (path, size)) in enumerate(delete_files.items(), 1):
+            if cancel is not None and cancel.is_set():
+                cancelled = True
+                break
+            if progress is not None:
+                progress("objects", f"正在删除归档对象 {index}/{total}", index, total)
+            try:
+                if path.is_symlink() or path.is_junction():
+                    raise OSError("对象路径是链接，未删除")
+                if path.is_file():
+                    path.unlink()
+                    removed.append(size)
+            except OSError as exc:
+                failed.append(dict(sha256=digest, error=str(exc)))
+        return dict(dry_run=False, contents=len(orphans), objects=len(delete_files),
+                    bytes=planned, missing=len(missing), missing_sample=missing[:10],
+                    removed=len(removed), removed_bytes=sum(removed), failed=failed,
+                    cancelled=cancelled)

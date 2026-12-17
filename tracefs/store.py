@@ -6,6 +6,8 @@ import re
 import stat
 import tempfile
 
+from .ops import OperationCancelled
+
 
 SHA = re.compile("[0-9a-fA-F]{64}")
 BLOCK = 1024 * 1024
@@ -23,9 +25,16 @@ def reject_links(path: Path):
             raise ValueError(f"路径经过链接或联接点，已拒绝 {part}")
 
 
-def sha256(path):
+def sha256(path, cancel=None):
     with path.open("rb") as src:
-        return hashlib.file_digest(src, "sha256").hexdigest()
+        if cancel is None:
+            return hashlib.file_digest(src, "sha256").hexdigest()
+        digest = hashlib.sha256()
+        while block := src.read(BLOCK):
+            if cancel.is_set():
+                raise OperationCancelled()
+            digest.update(block)
+        return digest.hexdigest()
 
 
 def object_path(repo, digest):
@@ -34,7 +43,7 @@ def object_path(repo, digest):
     return repo / "objects" / digest[:2] / digest[2:]
 
 
-def check(repo, digest, archived):
+def check(repo, digest, archived, cancel=None):
     if not archived:
         return "index_only"
     path = object_path(repo, digest)
@@ -42,7 +51,7 @@ def check(repo, digest, archived):
         reject_links(path)
         if not stat.S_ISREG(path.stat().st_mode):
             return "corrupt"
-        return "verified" if sha256(path) == digest else "corrupt"
+        return "verified" if sha256(path, cancel=cancel) == digest else "corrupt"
     except FileNotFoundError:
         return "missing"
     except (ValueError, OSError):
@@ -81,7 +90,7 @@ def install(repo, temp, digest, data=None):
             path.unlink(missing_ok=True)
 
 
-def capture(repo, path, limit, *, timed=False):
+def capture(repo, path, limit, *, timed=False, cancel=None):
     """Read a file once. Files over the limit still enter the hash index."""
     before = path.lstat()
     if not stat.S_ISREG(before.st_mode) or path.is_symlink():
@@ -91,7 +100,12 @@ def capture(repo, path, limit, *, timed=False):
     try:
         with path.open("rb") as src:
             if not archive:
-                digest = hashlib.file_digest(src, "sha256").hexdigest()
+                hasher = hashlib.sha256()
+                while block := src.read(BLOCK):
+                    if cancel is not None and cancel.is_set():
+                        raise OperationCancelled()
+                    hasher.update(block)
+                digest = hasher.hexdigest()
             elif before.st_size <= BLOCK:
                 data = src.read(BLOCK + 1)
                 digest = hashlib.sha256(data).hexdigest()
@@ -100,6 +114,8 @@ def capture(repo, path, limit, *, timed=False):
                 with tempfile.NamedTemporaryFile(dir=repo, delete=False) as dest:
                     temp = Path(dest.name)
                     while block := src.read(BLOCK):
+                        if cancel is not None and cancel.is_set():
+                            raise OperationCancelled()
                         hasher.update(block)
                         dest.write(block)
                 digest = hasher.hexdigest()

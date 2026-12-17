@@ -7,8 +7,8 @@ import sys
 import tempfile
 import zipfile
 
-CORE_SHA = "a6c391444c22d160df7630e4dfa90eaef336cfc44d33d4fff98d6322de4a002c"
-ZIP_SHA = "7828c819913c484403a6d7ee8484289314ac705e0e6f996412d3bbe56790bc87"
+CORE_SHA = "42f62ad58550ce364ae61ef2582d5163578ef903a7268eda7ce80d947255eaa0"
+ZIP_SHA = "e80c2f8ef6fa0bbe85b845cd756d80934907da67f792163d14ab852655721781"
 SKILL = Path(__file__).resolve().parents[1]
 IDENTITY = hashlib.sha256(os.path.normcase(str(SKILL)).encode()).hexdigest()[:24]
 HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "TraceFS"
@@ -43,11 +43,11 @@ def sources(root):
     if root.is_file():
         with root.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != ZIP_SHA:
-                raise ValueError("源码包校验失败，请使用官方 TraceFS-1.1.0-source.zip")
+                raise ValueError("源码包校验失败，请使用官方 TraceFS-1.1.1-source.zip")
             f.seek(0)
             with zipfile.ZipFile(f) as z:
                 return {n.split("/", 1)[1]: z.read(n) for n in z.namelist()
-                        if n.startswith("TraceFS-1.1.0/tracefs/") and n.endswith((".py", ".json"))}
+                        if n.startswith("TraceFS-1.1.1/tracefs/") and n.endswith((".py", ".json"))}
     package = root / "tracefs"
     if package.is_symlink() or package.is_junction():
         raise ValueError("核心包不能是链接")
@@ -71,7 +71,7 @@ def prepare(source):
         if digest(files) == CORE_SHA:
             break
     else:
-        raise ValueError("未找到匹配的 TraceFS 1.1.0 核心，请用 setup --core 指定官方源码包或源码根目录")
+        raise ValueError("未找到匹配的 TraceFS 1.1.1 核心，请用 setup --core 指定官方源码包或源码根目录")
     if CACHE.exists():
         return
     STATE.mkdir(parents=True, exist_ok=True)

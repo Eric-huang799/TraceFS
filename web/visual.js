@@ -13,6 +13,10 @@ async function openVisual(initial=''){
  <div id="vlExample" hidden><span class="truncate"></span><button class="square" title="移除参考图">${icon('close')}</button></div>
  <div id="dates">${formatControl}<span>修改日期</span><input type="date" id="since" aria-label="开始日期">至<input type="date" id="until" aria-label="结束日期">
    <button id="vlReset">清除条件</button></div>
+ <div id="vlSetup" class="vlSetup" hidden>
+  <div id="vlSetupInfo">视觉搜图需要本地视觉模型（约 4.27 GB）。会先检测本机已有的 Miniconda/Anaconda 环境并优先复用；没有可用环境时再下载约 148 MB 的便携运行时。</div>
+  <div class="vlSetupRow"><button id="vlInstall" class="primary">下载并配置</button><button id="vlCancelInstall" class="secondary" hidden>取消</button><span id="vlSetupProgress" role="status"></span></div>
+ </div>
  <div class="vlSource">
   <div class="vlLine">${icon('folder')}<select id="vlRoot" aria-label="视觉库目录"></select>
    <button id="vlPick">选择文件夹</button><button id="vlBuild" class="secondary">建立索引</button>
@@ -22,12 +26,12 @@ async function openVisual(initial=''){
  <div id="vlSummary" role="status"></div>
  <div id="vlGrid"></div>
  <div id="vlPages" hidden><button id="vlPrev">上一页</button><span></span><button id="vlNext">下一页</button></div>
- <div class="vlFoot"><span class="truncate" id="vlModel"></span><button id="vlRelease">释放模型</button><button id="vlForget">移除索引</button></div>
+ <div class="vlFoot"><span class="truncate" id="vlModel"></span><button id="vlEnv" title="重新检测已有的 Miniconda/Anaconda 与视觉运行环境">环境配置…</button><button id="vlRelease">释放模型</button><button id="vlForget">移除索引</button></div>
 `);
  sheet.classList.add('vl','semantic');
  const box=$('#vlGrid'),input=$('#vlText'),summary=$('#vlSummary'),roots=$('#vlRoot'),go=$('#vlGo');
  const active=()=>sheet.open&&box.isConnected&&!closed;
- let timer,closed=false,ref='',updatePicture=null,queued=null,last=null,waiting='',page=null,confirmTimer,reading=false,revision=0;
+ let timer,closed=false,ref='',updatePicture=null,queued=null,last=null,waiting='',page=null,confirmTimer,reading=false,revision=0,envPanel=false;
  input.value=initial;
  const fail=e=>{if(active())$('#sheet .error').textContent=errorMsg(e)};
  const reset=()=>{
@@ -39,24 +43,46 @@ async function openVisual(initial=''){
  };
  function display(s){
   last=s;
-  const p=s.progress||{},stats=s.info||{},pending=s.searching||!!waiting;
+  const p=s.progress||{},stats=s.info||{},pending=s.searching||!!waiting,setup=s.setup||{},setting=!!setup.busy;
+  if(setup.stage==='done'&&s.available)envPanel=false;
+  const showSetup=!s.available||setting||setup.stage==='error'||setup.stage==='cancelled'||envPanel;
+  $('#vlSetup').hidden=!showSetup;
+  $('#vlEnv').hidden=setting;
+  if(showSetup){
+   $('#vlSetupInfo').hidden=setting;
+   $('#vlInstall').hidden=setting;
+   $('#vlInstall').textContent=setup.stage==='error'?'重试':setup.stage==='cancelled'?'继续下载':
+     s.available?'重新检测并配置':'下载并配置';
+   $('#vlCancelInstall').hidden=!setting;
+   const sourceNames={env:'环境变量指定',saved:'已保存配置',conda:'Miniconda/Anaconda',portable:'便携运行时'};
+   let line;
+   if(setting)line=setup.message||'正在配置视觉环境…';
+   else if(setup.stage==='error')line='配置失败：'+(setup.error||'未知错误');
+   else if(setup.stage==='cancelled')line=setup.message||'已取消';
+   else if(s.available)line=`当前环境：${sourceNames[s.runtime?.source]||'已检测'}。重新检测会优先复用可用环境，缺少模型时才下载。`;
+   else line=s.missing==='python'||s.missing==='env'?'缺少可用的视觉运行环境。':
+     s.missing==='both'?'缺少视觉模型与运行环境。':'缺少视觉模型。';
+   if(setting&&setup.total>0)line+=`  ${Math.floor(setup.done*100/setup.total)}%`;
+   $('#vlSetupProgress').textContent=line;
+   $('#vlSetupProgress').classList.toggle('error',setup.stage==='error');
+  }
   if(roots.dataset.list!==JSON.stringify(s.roots)){
    roots.dataset.list=JSON.stringify(s.roots);
    roots.innerHTML=s.roots.map(r=>`<option value="${esc(r)}">${esc(r.length>68?r.slice(0,18)+'…'+r.slice(-47):r)}</option>`).join('')||'<option value="">暂未选择视觉库</option>'
   }
   roots.value=s.root;roots.title=s.root;
-  roots.disabled=s.busy||pending||!s.root;$('#vlPick').disabled=s.busy||pending;
+  roots.disabled=s.busy||pending||setting||!s.root;$('#vlPick').disabled=s.busy||pending||setting;
   $('#vlBuild').hidden=s.busy;$('#vlStop').hidden=!s.busy;
-  $('#vlBuild').disabled=!s.available||!s.root||pending;
+  $('#vlBuild').disabled=!s.available||!s.root||pending||setting;
   $('#vlBuild').textContent=stats.total?(stats.completed?'更新索引':'继续更新'):'建立索引';
   $('#vlRelease').disabled=!(s.loaded||s.loading)||s.busy||pending;
-  $('#vlForget').disabled=!s.root||s.busy||pending;
-  inputs(pending);go.disabled=pending||!s.available||!s.root||!(stats.total||p.encoded||p.reused);
+  $('#vlForget').disabled=!s.root||s.busy||pending||setting;
+  inputs(pending||setting);go.disabled=pending||setting||!s.available||!s.root||!(stats.total||p.encoded||p.reused);
   $('#vlModel').textContent=s.busy?'正在更新':(s.stage==='loading'||s.loading)?'正在准备搜索…':
     s.loaded&&s.stage!=='index'?'模型已就绪':'';
   $('#vlModel').title=s.device||'';
   $('#vlRelease').hidden=!s.loading&&(!s.loaded||s.stage==='index');
-  let msg=!s.available?'请先配置视觉模型和 Python 环境':!s.root?'选择图片文件夹':
+  let msg=!s.available?'需要先配置视觉模型与运行环境':!s.root?'选择图片文件夹':
     s.busy?s.phase:(stats.total?`${diskCount(stats.total)} 个文件 · ${diskCount(stats.unique)} 张不同图片`:
     s.phase||'点击「建立索引」，首次处理需要一些时间');
   if(s.busy&&p.scanned)msg+=` · 已检查 ${diskCount(p.scanned)} · 新增 ${p.encoded} · 复用 ${p.reused}`;
@@ -118,7 +144,7 @@ async function openVisual(initial=''){
     const next=queued;queued=null;
     if(picture.open){next();return}
    }
-   if(active())timer=setTimeout(poll,waiting?70:last?.busy||last?.loading||last?.stage==='loading'?350:1800)
+   if(active())timer=setTimeout(poll,waiting?70:(last?.busy||last?.loading||last?.stage==='loading')?350:last?.setup?.busy?300:1800)
   }
  }
  async function request(action,args={}){
@@ -149,6 +175,8 @@ async function openVisual(initial=''){
  roots.onchange=()=>select(roots.value);
  $('#vlBuild').onclick=()=>{reset();request('build')};
  $('#vlStop').onclick=()=>request('pause');
+ $('#vlInstall').onclick=()=>request('setup');
+ $('#vlCancelInstall').onclick=()=>request('cancelSetup');
  $('#vlForget').onclick=()=>{
   const btn=$('#vlForget');
   if(btn.dataset.target===last.root&&btn.dataset.target){
@@ -180,6 +208,7 @@ async function openVisual(initial=''){
  }
  input.addEventListener('input',warmText);
  $('#vlRelease').onclick=()=>{primed=0;request('release')};
+ $('#vlEnv').onclick=()=>{envPanel=!envPanel;if(last)display(last)};
  go.onclick=()=>{
   if(go.disabled)return;
   try{diskDates(input)}catch(e){fail(e);return}
@@ -192,7 +221,8 @@ async function openVisual(initial=''){
  sheet.addEventListener('close',()=>{
   closed=true;clearTimeout(timer);clearTimeout(confirmTimer);
   vl('dismiss').catch(()=>{});
-  if(last?.busy)notify('视觉索引将在后台继续，退出软件后停止')
+  if(last?.setup?.busy)notify('视觉环境将在后台继续下载，退出软件后停止，下次可续传')
+  else if(last?.busy)notify('视觉索引将在后台继续，退出软件后停止')
  },{once:true});
  input.focus();await vl('foreground');await poll();
  if(active()&&last?.available&&last.info.total&&!last.loaded&&!last.loading&&!last.error)await request('warm');

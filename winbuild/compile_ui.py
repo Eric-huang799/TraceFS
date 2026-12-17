@@ -89,6 +89,7 @@ def package(target, folder):
         for filename in ("visual_worker.py","visual_qwen.py","visual_model.json","visual_demand.py",
                          "vl_stage_text.py","vl_stage_vision.py"):
             data(ROOT/"tracefs"/filename,"tracefs")
+        data(ROOT/"tracefs"/"visual_install.json","tracefs")
         for name in ("__init__","catalog","collect","experiment","record","restore","store","worker"):
             data(ROOT/"tracefs"/(name+".py"),"tracefs")
         for lic in ("LICENSE_PYTHON.txt","LICENSE.txt"):

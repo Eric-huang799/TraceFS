@@ -9,6 +9,14 @@ dialog.vl{width:min(910px,95vw);position:fixed;min-height:432px}
 #vlReset,.vlLine button:not(.secondary),#vlPages button,.vlFoot button{color:#086cda;font-size:12.5px;padding:5px 7px}
 #vlExample{font-size:12px;margin:8px 0 0;max-width:85%;background:#f2f6fe;color:#30558e;border-radius:8px;padding-left:10px;width:fit-content}
 .vlSource{border:1px solid #dee6f2;border-radius:13px;background:#f7faff;padding:10px 14px}
+.vlSetup{border:1px solid #cfe0f7;border-radius:13px;background:#f4f9ff;padding:11px 14px;margin-bottom:10px}
+.vlSetup[hidden]{display:none}
+#vlSetupInfo{font-size:12px;line-height:1.55;color:#45607f}
+.vlSetupRow{display:flex;align-items:center;gap:10px;margin-top:8px}
+#vlInstall{height:30px;font-size:12px}
+#vlCancelInstall{height:30px;font-size:12px}
+#vlSetupProgress{font-size:12px;color:#5b6a81}
+#vlSetupProgress.error{color:#ba4239}
 .vlLine>svg{color:#297be8;flex:none}
 .vlLine #vlRoot{flex:1;max-width:none;min-width:0;background:transparent;padding:0 2px;font-weight:550}
 .vlLine .secondary{height:30px;font-size:12px}
