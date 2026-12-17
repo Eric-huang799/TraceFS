@@ -16,13 +16,14 @@ from .trace import candidates, trace
 
 
 STATUS = {
-    "verified": "该文件的归档对象已校验，整份快照请用 restore --dry-run 预检",
+    "verified": "该文件的归档对象已校验",
     "index_only": "仅有摘要，缺少归档字节",
     "missing": "归档对象缺失", "corrupt": "归档对象损坏", "unknown": "无匹配",
     "unavailable": "不可访问，待核实", "current": "当前文件已核对",
     "changed": "最新快照后内容已变", "history": "历史记录", "absent": "原路径已无文件",
     "last_seen": "WSL 最近快照，当前未核对",
 }
+HINTS = {"verified": "整份快照可用 restore --dry-run 预检"}
 
 
 def parser():
@@ -232,7 +233,10 @@ def display(cmd, data):
             print(f"  {item['label']}  [{item['environment']}] {item['root']} / {item['path']}")
             print(f"    {item['sha256']}")
     elif cmd == "trace":
-        print(f"SHA-256  {data['sha256']}\n归档  {STATUS[data['archive']]}")
+        archive = STATUS[data["archive"]]
+        if data["archive"] in HINTS:
+            archive += "；" + HINTS[data["archive"]]
+        print(f"SHA-256  {data['sha256']}\n归档  {archive}")
         for item in data["matches"]:
             print(f"  {item['label']}  {STATUS[item['state']]}  [{item['environment']}] "
                   f"{item['root']} / {item['path']}")

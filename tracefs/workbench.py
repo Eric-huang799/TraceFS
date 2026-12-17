@@ -243,13 +243,16 @@ class Session:
 
         return self._start_task("restore",self.repo,work)
 
-    def create(self, repo, source, label, distro="", only=False, bestEffort=False):
+    def _check_create(self, repo, source, label, distro):
         if not all(s.strip() for s in (repo,source,label)) or not Path(repo).is_absolute():
             raise ValueError("请填写源目录、归档库绝对路径和快照名称")
         if not distro and not Path(source).is_absolute():
             raise ValueError("请选择源目录绝对路径")
         if collect.absolute(repo)==self.demo_dir/".tracefs":
             raise ValueError("请选择其他归档目录")
+
+    def create(self, repo, source, label, distro="", only=False, bestEffort=False):
+        self._check_create(repo,source,label,distro)
         created=ui_model.snapshot(repo,source,label,distro,only,best_effort=bestEffort)
         data=self.open(repo)
         data["created"]=created
@@ -331,12 +334,7 @@ class Session:
             return self.taskStatus()
 
     def createAsync(self, repo, source, label, distro="", only=False, bestEffort=False):
-        if not all(s.strip() for s in (repo,source,label)) or not Path(repo).is_absolute():
-            raise ValueError("请填写源目录、归档库绝对路径和快照名称")
-        if not distro and not Path(source).is_absolute():
-            raise ValueError("请选择源目录绝对路径")
-        if collect.absolute(repo)==self.demo_dir/".tracefs":
-            raise ValueError("请选择其他归档目录")
+        self._check_create(repo,source,label,distro)
 
         def work(cancel, progress):
             return ui_model.snapshot(repo,source,label,distro,only,best_effort=bestEffort,
