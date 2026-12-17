@@ -81,6 +81,7 @@ def build_portable(version, dist, target):
         (package / "Agent接入.md").write_text(agent, encoding="utf8")
         for source, name in (
             (docs / "agent.example.json", "agent.example.json"),
+            (docs / "reliability.md", "一致性、断电与垃圾回收.md"),
             (ROOT / "winbuild" / "EUPL-1.2.txt", "EUPL-1.2.txt"),
             (ROOT / "disk-rs" / "MIT.txt", "MIT-everything-rs.txt"),
             (ROOT / "winbuild" / "THIRD_PARTY.txt", "THIRD_PARTY.txt"),
@@ -98,7 +99,8 @@ def verify_portable(target):
         for name in EXECUTABLES:
             if f"TraceFS/{name}" not in names:
                 raise SystemExit(f"portable archive missing {name}")
-        for name in ("使用说明.md", "本地推理说明.md", "Agent接入.md", "README.md"):
+        for name in ("使用说明.md", "本地推理说明.md", "Agent接入.md", "README.md",
+                     "一致性、断电与垃圾回收.md"):
             if f"TraceFS/{name}" not in names:
                 raise SystemExit(f"portable archive missing {name}")
 

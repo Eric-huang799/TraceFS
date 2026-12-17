@@ -39,7 +39,7 @@ def receive_object(repo, stream, size, saved, cancel=None, created=None):
             if len(data) != size:
                 raise ValueError("WSL 对象传输中断")
         elif saved:
-            with tempfile.NamedTemporaryFile(dir=repo, delete=False) as f:
+            with tempfile.NamedTemporaryFile(dir=repo, delete=False, prefix=store.TEMP_PREFIX) as f:
                 temp = Path(f.name)
                 remaining = size
                 while remaining:

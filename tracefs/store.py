@@ -1,4 +1,5 @@
 """Content-addressed objects. SQLite only references verified bytes."""
+import ctypes
 import hashlib
 import os
 from pathlib import Path
@@ -11,6 +12,57 @@ from .ops import OperationCancelled
 
 SHA = re.compile("[0-9a-fA-F]{64}")
 BLOCK = 1024 * 1024
+TEMP_PREFIX = ".tracefs-object-"
+OLD_TEMP = re.compile(r"tmp[a-z0-9_]{8}")
+
+if os.name == "nt":
+    from ctypes import wintypes
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _move_file = _kernel32.MoveFileExW
+    _move_file.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
+    _move_file.restype = wintypes.BOOL
+
+
+def _sync_file(path):
+    """Flush a private temporary file before it can become a live object."""
+    with Path(path).open("r+b") as handle:
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def _replace_durable(source, target):
+    """Publish bytes with a durable rename, not just a page-cache rename."""
+    if os.name == "nt":
+        if not _move_file(str(source), str(target), 0x1 | 0x8):
+            raise OSError(ctypes.get_last_error(), "归档对象持久化替换失败", str(target))
+    else:
+        os.replace(source, target)
+        directory = os.open(str(Path(target).parent), os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def clean_temporary(repo):
+    """Remove object staging files left by an interrupted process.
+
+    Callers hold the archive maintenance lock, so no snapshot can be using a
+    temporary file in this directory.  The ``tmp????????`` pattern also covers
+    staging files written by releases before the explicit prefix was added.
+    """
+    try:
+        with os.scandir(Path(repo)) as entries:
+            for entry in entries:
+                if not (entry.name.startswith(TEMP_PREFIX) or OLD_TEMP.fullmatch(entry.name)):
+                    continue
+                try:
+                    if entry.is_file(follow_symlinks=False):
+                        Path(entry.path).unlink(missing_ok=True)
+                except OSError:
+                    pass
+    except OSError:
+        pass
 
 
 def reject_links(path: Path):
@@ -74,17 +126,20 @@ def install(repo, temp, digest, data=None):
         return False
     obj.parent.mkdir(parents=True, exist_ok=True)
     if temp is not None:
-        os.replace(temp, obj)
+        _sync_file(temp)
+        _replace_durable(temp, obj)
         return True
     # For small files deduplicate before writing any temporary bytes.
-    with tempfile.NamedTemporaryFile(dir=repo, delete=False) as f:
+    with tempfile.NamedTemporaryFile(dir=repo, delete=False, prefix=TEMP_PREFIX) as f:
         path = Path(f.name)
         try:
             f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
             f.close()
             if sha256(path) != digest:
                 raise ValueError(f"临时对象校验失败 {digest}")
-            os.replace(path, obj)
+            _replace_durable(path, obj)
         finally:
             f.close()
             path.unlink(missing_ok=True)
@@ -112,7 +167,7 @@ def capture(repo, path, limit, *, timed=False, cancel=None, created=None):
                 digest = hashlib.sha256(data).hexdigest()
             else:
                 hasher = hashlib.sha256()
-                with tempfile.NamedTemporaryFile(dir=repo, delete=False) as dest:
+                with tempfile.NamedTemporaryFile(dir=repo, delete=False, prefix=TEMP_PREFIX) as dest:
                     temp = Path(dest.name)
                     while block := src.read(BLOCK):
                         if cancel is not None and cancel.is_set():

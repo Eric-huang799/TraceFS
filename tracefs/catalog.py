@@ -108,6 +108,8 @@ def catalog(repo, create=False):
     try:
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
+        # A committed snapshot must survive power loss, not just a process exit.
+        con.execute("PRAGMA synchronous=FULL")
         if create:
             # WAL lets other processes keep reading while a long snapshot writer
             # holds its transaction (the maintenance lock still excludes writers).
@@ -184,6 +186,7 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
             report()
 
     with maintenance(repo):
+        store.clean_temporary(repo)
         try:
             return publish(repo, str(root), label, env, rows(), observation, skipped=skipped)
         except BaseException:
@@ -349,6 +352,7 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
 
     stopped()
     with maintenance(repo):
+        store.clean_temporary(repo)
         exclusive = []
         with catalog(repo) as db:
             snap = by_label(db, label)
@@ -445,6 +449,8 @@ def gc(repo, *, dry_run=False, progress=None, cancel=None):
 
     stopped()
     with maintenance(repo):
+        if not dry_run:
+            store.clean_temporary(repo)
         if progress is not None:
             progress("scan", "正在检查归档库…", 0, 0)
         with catalog(repo) as db:

@@ -2,6 +2,7 @@
 import json
 import queue
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -98,6 +99,7 @@ class McpSetupTests(unittest.TestCase):
             def __init__(self):
                 self.stdin = Stream()
                 self.stdout = Stream()
+                self.stderr = Stream()
 
             def poll(self):
                 return None
@@ -108,14 +110,68 @@ class McpSetupTests(unittest.TestCase):
             def terminate(self):
                 pass
 
+            def kill(self):
+                pass
+
         index = DiskIndex(self.base / "profile", [self.base])
         index.child = Process()
         index.lines = queue.Queue()
-        index.READ_TIMEOUT = 0.05
+        index.STALL_TIMEOUT = 0.05
         started = time.monotonic()
-        with self.assertRaisesRegex(ValueError, "超时"):
+        with self.assertRaisesRegex(ValueError, "没有处理进度"):
             index._send("s")
         self.assertLess(time.monotonic() - started, 2)
+
+    def test_disk_engine_progress_extends_wait(self):
+        from tracefs.disk import DiskIndex
+
+        class Stream:
+            def write(self, data):
+                return len(data)
+
+            def flush(self):
+                pass
+
+            def close(self):
+                pass
+
+        class Process:
+            def __init__(self):
+                self.stdin = Stream()
+                self.stdout = Stream()
+                self.stderr = Stream()
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                return 0
+
+            def terminate(self):
+                pass
+
+            def kill(self):
+                pass
+
+        index = DiskIndex(self.base / "profile", [self.base])
+        process = Process()
+        index.child = process
+        index.lines = queue.Queue()
+        index.STALL_TIMEOUT = 0.3
+
+        def produce():
+            for value in (1, 2, 3, 4):
+                time.sleep(0.08)
+                index.lines.put(f"P\t{value}\n".encode())
+            index.lines.put(b"OK\t1\t0\t1\t1\t0\t0\t0\t1\t3\t0\n")
+
+        producer = threading.Thread(target=produce)
+        producer.start()
+        started = time.monotonic()
+        result = index._send("s")
+        producer.join()
+        self.assertEqual(result["count"], 1)
+        self.assertGreaterEqual(time.monotonic() - started, 0.3)
 
     def test_shared_state_uses_most_recent_existing_scopes(self):
         older = self.home / "skills" / "older"

@@ -6,4 +6,4 @@
 
 `TraceFS-Agent.exe` 供支持 MCP 的客户端启动。按需授权指定目录即可使用相应的只读搜索工具。桌面版「选项 → Agent 接入（MCP）…」默认关闭；开启后生成可粘贴给 Agent 的提示词和配置片段，不会自动写入客户端配置。
 
-[搜索说明](使用说明.md) · [配置本机模型](本地推理说明.md) · [接入 Agent](Agent接入.md) · [完整使用说明](https://github.com/Eric-huang799/TraceFS/blob/v{version}/README.md)
+[搜索说明](使用说明.md) · [配置本机模型](本地推理说明.md) · [接入 Agent](Agent接入.md) · [断电与清理](一致性、断电与垃圾回收.md) · [完整使用说明](https://github.com/Eric-huang799/TraceFS/blob/v{version}/README.md)

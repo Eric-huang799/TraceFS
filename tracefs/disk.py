@@ -3,6 +3,7 @@ import base64
 import ctypes
 from datetime import datetime, timedelta
 import hashlib
+from collections import deque
 import os
 from pathlib import Path, PurePosixPath
 import queue
@@ -29,7 +30,10 @@ def epoch(day, after=False):
 
 
 class DiskIndex:
-    READ_TIMEOUT = 20
+    # A fixed 20s overall deadline falsely killed long whole-disk queries.  The
+    # engine now reports processed-entry progress; wait as long as that progress
+    # advances, and only give up when the engine makes no progress for this long.
+    STALL_TIMEOUT = 60
     def __init__(self,profile,roots=None):
         self.roots=fixed_roots() if roots is None else list(map(Path,roots))
         if not self.roots:
@@ -40,20 +44,37 @@ class DiskIndex:
         self.question=None
         self.allowed=set()
         self.lines=None
+        self.read_thread=None
+        self.err_thread=None
+        self.stderr=deque(maxlen=20)
 
     def close(self):
         proc,self.child=self.child,None
         if proc:
             try:
                 proc.stdin.close()
-            except BrokenPipeError:
+            except OSError:
                 pass
             try:
                 proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 proc.terminate()
-                proc.wait()
-            proc.stdout.close()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+            try:
+                proc.stderr.close()
+            except OSError:
+                pass
+            for thread in (self.read_thread,self.err_thread):
+                if thread is not None:
+                    thread.join(timeout=1)
 
     @staticmethod
     def _read_lines(proc,out):
@@ -65,6 +86,19 @@ class DiskIndex:
         finally:
             out.put(None)
 
+    @staticmethod
+    def _read_stderr(proc,out):
+        try:
+            for line in proc.stderr:
+                text=line.decode("utf8","replace").strip()
+                if text:
+                    out.append(text)
+        except (OSError,ValueError):
+            pass
+
+    def _stderr_tail(self):
+        return " | ".join(list(self.stderr)[-2:])[:300]
+
     def _send(self,line):
         if not self.child or self.child.poll() is not None:
             self.close()
@@ -74,26 +108,49 @@ class DiskIndex:
                 raise ValueError("缺少全磁盘引擎，请编译 disk-rs 并放入 runtime")
             store.reject_links(self.cache)
             self.cache.parent.mkdir(exist_ok=True,parents=True)
+            self.stderr=deque(maxlen=20)
             self.child=subprocess.Popen([tool,self.cache,*self.roots],stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
             self.lines=queue.Queue()
-            threading.Thread(target=self._read_lines,args=(self.child,self.lines),
-                             daemon=True,name="tracefs-disk-lines").start()
+            self.read_thread=threading.Thread(target=self._read_lines,args=(self.child,self.lines),
+                             daemon=True,name="tracefs-disk-lines")
+            self.read_thread.start()
+            self.err_thread=threading.Thread(target=self._read_stderr,args=(self.child,self.stderr),
+                             daemon=True,name="tracefs-disk-stderr")
+            self.err_thread.start()
         proc=self.child
-        deadline=time.monotonic()+self.READ_TIMEOUT
+        last_signal=b""
+        last_change=time.monotonic()
         def read():
-            remaining=deadline-time.monotonic()
-            try:
+            nonlocal last_signal,last_change
+            while True:
+                remaining=self.STALL_TIMEOUT-(time.monotonic()-last_change)
                 if remaining<=0:
-                    raise queue.Empty()
-                buf=self.lines.get(timeout=remaining)
-            except queue.Empty:
-                self.close()
-                raise ValueError("全磁盘引擎响应超时，请稍后重试或刷新") from None
-            if buf is None:
-                self.close()
-                raise ValueError("全磁盘引擎已退出，请点刷新重试")
-            return buf.rstrip(b"\r\n").decode().split("\t")
+                    self.close()
+                    raise ValueError(f"全磁盘引擎 {self.STALL_TIMEOUT} 秒没有处理进度，已停止等待；请重试或刷新") from None
+                try:
+                    buf=self.lines.get(timeout=min(remaining,0.5))
+                except queue.Empty:
+                    if proc.poll() is not None:
+                        self.close()
+                        tail=self._stderr_tail()
+                        raise ValueError("全磁盘引擎已退出，请点刷新重试"+
+                                         (f"：{tail}" if tail else "")) from None
+                    continue
+                if buf is None:
+                    self.close()
+                    tail=self._stderr_tail()
+                    raise ValueError("全磁盘引擎已退出，请点刷新重试"+
+                                     (f"：{tail}" if tail else ""))
+                raw=buf.rstrip(b"\r\n")
+                if raw.startswith(b"P\t"):
+                    signal=raw[2:]
+                    if signal!=last_signal:
+                        last_signal=signal
+                        last_change=time.monotonic()
+                    continue
+                last_change=time.monotonic()
+                return raw.decode().split("\t")
         proc.stdin.write((line+"\n").encode())
         proc.stdin.flush()
         head=read()

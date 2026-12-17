@@ -660,6 +660,11 @@ def download_model(target, manifest, *, report=None, cancel=None):
     report = report or _noop
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
+    for leftover in target.glob("*.assembling"):
+        try:
+            leftover.unlink()
+        except OSError:
+            pass
     base = (os.environ.get("TRACEFS_MODEL_BASE_URL") or manifest["release"]["base_url"]).rstrip("/")
     total = manifest["total_bytes"]
     done = 0

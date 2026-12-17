@@ -5,10 +5,11 @@ use ev_index::parallel::{default_threads, workers_for, SortVal};
 use ev_query::{Node,Field,Candidate};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
-use std::io::{self,BufRead,Write};
+use std::io::{self,BufRead,BufWriter,Write};
 use std::path::PathBuf;
-use std::sync::{Arc,RwLock,atomic::Ordering::Relaxed};
+use std::sync::{Arc,Mutex,RwLock,atomic::{AtomicBool,AtomicUsize,Ordering::Relaxed}};
 use std::thread;
+use std::time::Duration;
 
 #[derive(Eq,PartialEq)]
 struct Key(SortVal,usize,usize,bool);
@@ -34,7 +35,9 @@ struct Request<'a>{
     node:Node,path:bool,take:usize,
 }
 type Hits=(usize,Vec<Key>);
-fn shard(db:&Disk,r:&Request,vi:usize,lo:usize,hi:usize)->Hits{
+#[derive(Default)]
+struct Activity{busy:AtomicBool,processed:AtomicUsize}
+fn shard(db:&Disk,r:&Request,vi:usize,lo:usize,hi:usize,progress:&AtomicUsize)->Hits{
     let vol=&db.store.volumes[vi];
     let mut total=0;
     let mut heap=BinaryHeap::new();
@@ -42,7 +45,10 @@ fn shard(db:&Disk,r:&Request,vi:usize,lo:usize,hi:usize)->Hits{
     let mut parent=u32::MAX;
     let mut prefix=0;
     let mut depth=0;
+    let mut pending=0usize;
     for i in lo..hi{
+        pending+=1;
+        if pending>=4096{progress.fetch_add(pending,Relaxed);pending=0;}
         let e=&vol.entries[i];
         if e.is_ghost()||e.mtime<r.start||e.mtime>=r.end{continue}
         if r.path {
@@ -69,9 +75,10 @@ fn shard(db:&Disk,r:&Request,vi:usize,lo:usize,hi:usize)->Hits{
         if heap.len()<r.take{heap.push(key)}
         else if key < *heap.peek().unwrap(){*heap.peek_mut().unwrap()=key}
     }
+    if pending>0{progress.fetch_add(pending,Relaxed);}
     (total,heap.into_vec())
 }
-fn query(db:&Disk,line:&str)->Result<Hits,String>{
+fn query(db:&Disk,line:&str,activity:&Activity)->Result<Hits,String>{
     if line=="s"{return Ok((0,vec![]))}
     let a:Vec<_>=line.splitn(10,'\t').collect();
     if a.len()!=10||a[0]!="q" {return Err("无效请求".into())}
@@ -93,7 +100,7 @@ fn query(db:&Disk,line:&str)->Result<Hits,String>{
         thread::scope(|scope|{
             let mut handles=vec![];
             for lo in (1..n).step_by(step){
-                handles.push(scope.spawn(move||shard(db,r,vi,lo,(lo+step).min(n))));
+                handles.push(scope.spawn(move||shard(db,r,vi,lo,(lo+step).min(n),&activity.processed)));
             }
             for h in handles{
                 let (number,mut items)=h.join().unwrap();total+=number;top.append(&mut items);
@@ -113,22 +120,48 @@ fn main()->io::Result<()>{
     let state=Arc::new(State::default());
     let (data,status)=(live.clone(),state.clone());
     thread::spawn(move||index::run(roots,cache,data,status));
-    let mut out=io::BufWriter::new(io::stdout().lock());
-    for line in io::stdin().lock().lines(){
+    let activity=Arc::new(Activity::default());
+    let out=Arc::new(Mutex::new(BufWriter::new(io::stdout())));
+    {
+        let out=out.clone();let activation=activity.clone();let watched=state.clone();
+        thread::spawn(move||loop{
+            thread::sleep(Duration::from_secs(1));
+            if !activation.busy.load(Relaxed){continue}
+            let progress=activation.processed.load(Relaxed);
+            let indexing=watched.progress.load(Relaxed);
+            let Ok(mut sink)=out.lock() else {continue};
+            if !activation.busy.load(Relaxed){continue}
+            let _=writeln!(sink,"P\t{}\t{}",progress,indexing);
+            let _=sink.flush();
+        });
+    }
+    let mut input=io::stdin().lock();
+    let mut line=String::new();
+    loop{
+        line.clear();
+        if input.read_line(&mut line)?==0{break}
+        let request=line.trim_end_matches(['\r','\n']).to_string();
+        activity.busy.store(true,Relaxed);
+        activity.processed.store(0,Relaxed);
         let db=live.read().unwrap();
-        match query(&db,&line?){
-            Err(e)=>writeln!(out,"ERR\t{}",e)?,
+        let result=query(&db,&request,&activity);
+        let mut sink=out.lock().unwrap();
+        activity.busy.store(false,Relaxed);
+        match result{
+            Err(e)=>writeln!(sink,"ERR\t{}",e)?,
             Ok((total,hits))=>{
-                writeln!(out,"OK\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                writeln!(sink,"OK\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                     db.count,db.skipped,db.generation,state.ready.load(Relaxed) as u8,state.watching.load(Relaxed),
                     state.lost.load(Relaxed) as u8,state.cached.load(Relaxed) as u8,state.progress.load(Relaxed),total,hits.len())?;
                 for Key(_,vi,i,_) in hits{
                     let v=&db.store.volumes[vi];let e=&v.entries[i];
-                    writeln!(out,"{}\t{}\t{}\t{}",v.full_path(i as u32),e.size,e.mtime,e.is_dir() as u8)?;
+                    writeln!(sink,"{}\t{}\t{}\t{}",v.full_path(i as u32),e.size,e.mtime,e.is_dir() as u8)?;
                 }
             }
         }
-        out.flush()?;
+        sink.flush()?;
+        drop(sink);
+        drop(db);
     }
     Ok(())
 }
