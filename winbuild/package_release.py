@@ -142,6 +142,7 @@ def build_portable(version, dist, target, build_info=None):
             (docs / "agent.example.json", "agent.example.json"),
             (docs / "reliability.md", "一致性、断电与垃圾回收.md"),
             (docs / "context-snapshot.md", "右键快照.md"),
+            (ROOT / "LICENSE", "LICENSE"),
             (ROOT / "winbuild" / "EUPL-1.2.txt", "EUPL-1.2.txt"),
             (ROOT / "disk-rs" / "MIT.txt", "MIT-everything-rs.txt"),
             (ROOT / "winbuild" / "THIRD_PARTY.txt", "THIRD_PARTY.txt"),
