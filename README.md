@@ -4,10 +4,6 @@
 
 [![当前权威版本](https://img.shields.io/badge/current-v1.1.5beta-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
 [![测试](https://img.shields.io/badge/tests-207%20passing-2ea043)](docs/verification.md)
-[![CI](https://github.com/Eric-huang799/TraceFS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Eric-huang799/TraceFS/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/Eric-huang799/TraceFS/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Eric-huang799/TraceFS/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Eric-huang799/TraceFS/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Eric-huang799/TraceFS)
-[![Release](https://img.shields.io/github/v/release/Eric-huang799/TraceFS?include_prereleases&label=release)](https://github.com/Eric-huang799/TraceFS/releases)
 [![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](docs/cli.md)
 [![Rust](https://img.shields.io/badge/Rust-disk%20index-000000?logo=rust&logoColor=white)](disk-rs/README.md)
@@ -17,7 +13,45 @@
 
 **当前权威版本：v1.1.5beta**（`v1.1.4` 保留为回退版本）。[下载 Windows x64 便携版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.5beta/TraceFS-1.1.5beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [接入第三方 Agent](docs/agent.md)
 
-![TraceFS 主窗口，左侧切换全磁盘和归档库，顶部可打开视觉搜图](docs/images/home.png)
+本地、单用户、离线的实验文件追溯工具：找得到、能恢复、Agent 默认只读。
+
+## 30 秒看懂
+
+|  |  |  |
+| --- | --- | --- |
+| ![按画面找图](docs/images/visual-search.png) | ![一张图反查来源](docs/images/trace.png) | ![右键随手快照](docs/images/context-menu.png) |
+| **按画面找图**：输入文字描述或参考图，在本机图库里找相似图片 | **一张图反查来源**：按 SHA-256 找到生成它的脚本、输入数据和历史输出 | **右键随手快照**：不打开主程序，选中文件夹右键就建快照 |
+
+## 架构
+
+```mermaid
+flowchart TB
+    subgraph 入口["入口"]
+        UI["桌面界面<br/>C# + WebView2"]
+        CLI["命令行<br/>tracefs CLI"]
+        CTX["右键快照<br/>C# 前端 + 隐藏 Worker"]
+        MCP["MCP / Skill<br/>第三方 Agent · 默认只读"]
+    end
+    subgraph 核心["Python 核心 · 全部离线"]
+        DISK["全盘搜索<br/>Rust disk-rs · NTFS 索引"]
+        SNAP["快照与归档<br/>SHA-256 对象库 · SQLite catalog"]
+        VIS["视觉搜图<br/>Qwen3-VL-Embedding-2B · 本地"]
+        TRACE["追溯<br/>运行记录 · 脚本 / 数据 / 输出"]
+    end
+    UI --> DISK
+    UI --> SNAP
+    UI --> VIS
+    UI --> TRACE
+    CLI --> SNAP
+    CLI --> TRACE
+    CTX --> SNAP
+    MCP --> DISK
+    MCP --> VIS
+    MCP --> TRACE
+    MCP -.->|"显式 --allow-snapshot"| SNAP
+    SNAP --> TRACE
+    VIS --> TRACE
+```
 
 **目录**：[开始使用](#开始使用) · [右键快照](#右键快照) · [全磁盘搜索](#全磁盘搜索) · [按画面找图](#按画面找图) · [追溯和恢复](#追溯和恢复) · [作为 Agent 工具](#作为-agent-工具) · [隐私与边界](#隐私与边界) · [性能](#性能) · [验证与认证](#验证与认证) · [项目结构](#项目结构) · [源码与构建](#源码与构建)
 
