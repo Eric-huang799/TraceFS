@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from tracefs.ops import OperationCancelled
 from winbuild import snapshot_launch as launch
+from winbuild import snapshot_progress as progress
 
 
 class _Key:
@@ -46,13 +47,19 @@ class _FakeWinreg:
 
 class SnapshotLaunchTests(unittest.TestCase):
     def test_error_messages_are_actionable(self):
-        self.assertEqual(launch._error_text(OperationCancelled()),
+        self.assertEqual(progress._error_text(OperationCancelled()),
                          "已取消，本次写入的对象已清理。")
-        self.assertEqual(launch._error_text(ValueError(
+        self.assertEqual(progress._error_text(ValueError(
             "归档库正在进行其它整理操作，请稍后重试")),
             "归档库正在进行其它整理操作，请稍后重试。")
-        self.assertEqual(launch._error_text(ValueError("归档库和工作目录不能相互包含")),
+        self.assertEqual(progress._error_text(ValueError("归档库和工作目录不能相互包含")),
                          "源目录与归档库不能相互包含，请换一个目录或换一个库。")
+        detail = progress._result_detail({
+            "files": 2, "index_only": 1, "skipped": 1,
+            "skipped_sample": [{"reason": "链接"}], "new_objects": 3,
+            "added_bytes": 1024})
+        self.assertIn("2 个文件", detail)
+        self.assertIn("跳过 1 项（链接或联接点）", detail)
 
     def test_registry_register_and_unregister_are_idempotent(self):
         fake = _FakeWinreg()

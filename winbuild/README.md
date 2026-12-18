@@ -36,7 +36,7 @@ python -B -m winbuild.compile_ui
 python -B -m winbuild.snapshot
 ```
 
-输出 `work\studio\TraceFS-Snapshot.exe`。它只含快照核心和 Tk 进度窗，不打包磁盘引擎、视觉 worker 或模型；需要同目录的 `TraceFS.exe` 才能注册右键菜单。运行 `TraceFS-Snapshot.exe --register` / `--unregister` 写入或删除当前用户的经典菜单；自动化可追加 `--quiet`。
+输出 `work\studio\TraceFS-Snapshot.exe`。它只含快照核心和 Windows 原生 Shell 进度对话框，不打包 Tk、磁盘引擎、视觉 worker 或模型；需要同目录的 `TraceFS.exe` 才能注册右键菜单。运行 `TraceFS-Snapshot.exe --register` / `--unregister` 写入或删除当前用户的经典菜单；自动化可追加 `--quiet`。
 
 Pillow 11.3.0 亦用于 WebP 首帧解码和 PNG 编码，构建环境应支持 WebP。打包自检包含同名的 WebP 和 JPG，核对自动识别、下拉筛选、缩略图和空结果。加上 `--ai` 时还会验证 WebP 实际模型推理。
 
