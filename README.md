@@ -2,7 +2,7 @@
 
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
-[下载 Windows x64 便携版 v1.1.4](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.4/TraceFS-1.1.4-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.4) · [接入第三方 Agent](docs/agent.md)
+[下载 Windows x64 便携版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.5beta/TraceFS-1.1.5beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [接入第三方 Agent](docs/agent.md)
 
 ![TraceFS 主窗口，左侧切换全磁盘和归档库，顶部可打开视觉搜图](docs/images/home.png)
 
@@ -37,7 +37,7 @@
 ## 按画面找图
 
 1. 打开「视觉搜图」，按提示点击「下载并配置」。程序会先检查本机已有的 Miniconda/Anaconda 环境并优先复用；没有可用环境时下载约 148 MB 的便携运行时。模型约 4.27 GB，需单独下载。首次打开会在后台实际验证解释器，验证完成前「建立索引」保持禁用；验证结果按解释器文件状态和关键包文件缓存，失败时可点「重新验证」立即重探。也可按[本地推理说明](docs/local-ai.md)手动指定解释器和权重。
-2. 在「视觉搜图」选择文件夹并建立索引。首次建库会读取目录及子目录中的图片。增删或修改图片后，点「更新索引」。
+2. 在「视觉搜图」选择文件夹并建立索引。首次建库会读取目录及子目录中的图片。增删或修改图片后，点「更新索引」。建库会自动按显卡显存选择 batch 和图片预处理线程；显存不足时自动降低 batch 重试，状态区显示当前自动档位和实测速度。
 3. 输入「蓝色折线，中间有一次回升 ext:webp」。后缀按文件名严格筛选，没有匹配的 WebP 文件就返回空结果。仅需按后缀查找时，直接用主搜索框即可。
 4. 点开缩略图核对大图。点「返回结果」、右上角关闭按钮，或按 `Esc`、`Alt + ←` 回到原来的页码和滚动位置。筛选条件和结果列表会保留。
 

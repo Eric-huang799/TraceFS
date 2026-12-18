@@ -170,11 +170,12 @@ def write_scopes(state, scopes):
     if payload == before:
         return payload
     _atomic_json(state / "scopes.json", payload)
-    for suffix in ("", "-journal", "-shm", "-wal"):
-        try:
-            Path(str(state / "files-v1.sqlite3") + suffix).unlink(missing_ok=True)
-        except OSError:
-            pass
+    if any(before.get(key) != payload.get(key) for key in ("folder", "gallery", "repo")):
+        for suffix in ("", "-journal", "-shm", "-wal"):
+            try:
+                Path(str(state / "files-v1.sqlite3") + suffix).unlink(missing_ok=True)
+            except OSError:
+                pass
     return payload
 
 

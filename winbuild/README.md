@@ -1,4 +1,4 @@
-# TraceFS 1.1.4 · Windows x64
+# TraceFS 1.1.5beta · Windows x64
 
 ## 直接使用
 
@@ -36,7 +36,7 @@ python -B -m winbuild.compile_ui
 python -B -m winbuild.snapshot
 ```
 
-输出 `work\studio\TraceFS-Snapshot.exe`（C# 原生前端）和 `work\studio\TraceFS-Snapshot-Worker.exe`（Python 快照核心，隐藏运行）。前端不打包 Tk，也不加载 WebView2、磁盘引擎、视觉 worker 或模型；进度窗和结果提示不占任务栏，两个进程都只短暂出现。前端需要同目录的 Worker 提供快照核心，并需要 `TraceFS.exe` 注册右键菜单。运行 `TraceFS-Snapshot.exe --register` / `--unregister` 写入或删除当前用户的经典菜单；自动化可追加 `--quiet`。
+输出 `work\studio\TraceFS-Snapshot.exe`（C# 原生前端）和 `work\studio\TraceFS-Snapshot-Worker.exe`（Python 快照核心，隐藏运行）。前端不打包 Tk，也不加载 WebView2、磁盘引擎、视觉 worker 或模型；进度窗和结果提示不占任务栏，两个进程都只短暂出现。前端需要同目录的 Worker 提供快照核心，并由 `TraceFS.exe` 提供图标。运行 `TraceFS-Snapshot.exe --register` / `--unregister` 写入或删除当前用户的经典菜单；自动化可追加 `--quiet`。
 
 Pillow 11.3.0 亦用于 WebP 首帧解码和 PNG 编码，构建环境应支持 WebP。打包自检包含同名的 WebP 和 JPG，核对自动识别、下拉筛选、缩略图和空结果。加上 `--ai` 时还会验证 WebP 实际模型推理。
 

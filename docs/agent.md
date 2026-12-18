@@ -53,7 +53,7 @@ MCP 服务和 TraceFS Skill 是两个入口：它们共用授权范围文件，�
 | `--repo` | `tracefs_trace_output` | 根据完整 SHA-256 列出相同内容的版本和已记录的成功运行，包括脚本、输入和配置的关联信息 |
 | `--folder` + `--repo` + `--allow-snapshot` | `tracefs_snapshot_create` | 对已授权文件夹建立快照并写入已授权归档库；不使用该权限时仍为只读 |
 
-默认是只读的；`--allow-snapshot` 必须显式传入，并要求同时有 `--folder` 和 `--repo`。桌面「Agent 接入（MCP）」对话框中的「允许 Agent 建立快照」复选框会写入共享 `scopes.json` 并生成对应参数。快照工具不会删除、恢复、执行脚本或读取未授权目录；详细信息见[右键快照](context-snapshot.md)。
+默认是只读的；`--allow-snapshot` 必须显式传入，并要求同时有 `--folder` 和 `--repo`。桌面「Agent 接入（MCP）」对话框中的「允许 Agent 建立快照」复选框会写入共享 `scopes.json` 并生成对应参数。快照工具不会删除、恢复、执行脚本或读取未授权目录；详细信息见[右键快照](context-snapshot.md)。Agent 快照目前没有 MCP 侧总时限，也不能由客户端取消；对很大的目录建立快照会长时间占用维护锁，调用前应先确认范围。
 
 `--gallery` 必须与同一 Windows 用户在「视觉搜图」中建库的文件夹一致。请先完成[本地推理配置](local-ai.md)和建库。图库变动后在桌面版更新索引。`--repo` 直接指向包含 `catalog.sqlite3` 的目录。若设置错误，服务会拒绝启动或在查询时提示检查配置。
 

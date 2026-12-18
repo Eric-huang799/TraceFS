@@ -433,6 +433,8 @@ class SetupTests(unittest.TestCase):
         state = vi.runtime_state(home)
         self.assertFalse(state["verified"])
         self.assertFalse(state["checked"])
+        self.assertTrue(state.get("grace"))
+        self.assertIsNone(vi.cached_verification(home, python))
         vi.remember_verification(home, python, {"ok": False, "error": "临时失败"})
         with patch.object(vi, "conda_pythons", lambda: []), \
                 patch.object(vi, "portable_pythons", lambda home: []):

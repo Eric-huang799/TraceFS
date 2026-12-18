@@ -53,7 +53,7 @@ async function openVisual(initial=''){
    $('#vlInstall').hidden=setting;
    $('#vlInstall').textContent=setup.stage==='error'?'重试':setup.stage==='cancelled'?'继续下载':
      s.available?'重新检测并配置':'下载并配置';
-   $('#vlVerify').hidden=setting||verifying||s.missing!=='env';
+   $('#vlVerify').hidden=setting||verifying;
    $('#vlCancelInstall').hidden=!setting;
    const sourceNames={env:'环境变量指定',saved:'已保存配置',conda:'Miniconda/Anaconda',portable:'便携运行时'};
    let line;

@@ -50,7 +50,8 @@ def _result_detail(result):
         sample = result.get("skipped_sample") or []
         reasons = "、".join(_reason(str(item.get("reason", ""))) for item in sample[:2])
         lines.append(f"跳过 {result['skipped']} 项" + (f"（{reasons}）" if reasons else ""))
-    lines.append(f"新增 {result.get('new_objects', 0)} 个对象 · {_size(result.get('added_bytes', 0))}")
+    lines.append(f"新增 {result.get('new_objects', 0)} 个对象 · {_size(result.get('added_bytes', 0))}"
+                 f" · 库内共 {result.get('objects', 0)} 个对象")
     return "\n".join(lines)
 
 
@@ -111,18 +112,19 @@ def run(source):
                                  cancel=cancel)
     except OperationCancelled as exc:
         text = _error_text(exc)
-        _log(f"error={text}")
+        _log(f"error={text} source={source}")
         _emit({"event": "error", "message": text, "exit_code": 3,
                "cancelled": True})
         return 3
     except Exception as exc:
         text = _error_text(exc)
-        _log(f"error={text}")
+        _log(f"error={text} source={source}")
         _emit({"event": "error", "message": text,
                "exit_code": _exit_code(exc), "cancelled": False})
         return _exit_code(exc)
     _log(f"snapshot={result.get('label')} files={result.get('files')} "
-         f"skipped={result.get('skipped')} objects={result.get('objects')}")
+         f"skipped={result.get('skipped')} objects={result.get('objects')} "
+         f"source={source} repo={result.get('repo','')}")
     _emit({"event": "success",
            "message": f"快照已建立：{result['label']}\n\n{_result_detail(result)}",
            "label": result.get("label", ""), "repo": result.get("repo", "")})

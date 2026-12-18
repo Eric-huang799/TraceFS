@@ -1,0 +1,96 @@
+{
+  "version": "1.1.5beta",
+  "sha256": {
+    "TraceFS-Agent.exe": "46A56268BF93725642ED08F577FBFA4987CBD45D25069629EC7E6BDE5F001F04",
+    "TraceFS.exe": "2C60BBDFF061051290439FB2A7E64766843615EC503CF17FA264B7ACB170E520",
+    "TraceFS-Snapshot.exe": "2ECEA3B9EE317DDA5A258D4D4072105812067A8A558ABAE35AD3E46D84266E3F",
+    "TraceFS-Snapshot-Worker.exe": "1CE69785BE7DF32E3498DF5EA03216B2B1476CF5CF083FA5D1DBEFC18000AD1F"
+  },
+  "desktop": {
+    "ok": true,
+    "version": "1.1.5beta",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": false,
+    "visual": null,
+    "mcp": true
+  },
+  "ai_visual": {
+    "ok": true,
+    "version": "1.1.5beta",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": true,
+    "visual": {
+      "first": "curve.jpg",
+      "filtered": "curve.WEBP",
+      "reference": "curve.jpg",
+      "mixed": "curve.WEBP",
+      "info": {
+        "completed": 1797577030,
+        "total": 4,
+        "unique": 4
+      },
+      "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "load_ms": 20463,
+      "reference_stage": "index",
+      "text_ms": 4790,
+      "additional_vision_ms": 647,
+      "after_close": "text",
+      "active_mib": 3477.3,
+      "kept_mib": 2697.4,
+      "released": true
+    },
+    "mcp": true,
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    }
+  },
+  "mcp": {
+    "visual": true,
+    "packaged": true,
+    "version": "1.1.5beta",
+    "tools": [
+      "tracefs_find_files",
+      "tracefs_search_archive",
+      "tracefs_search_images",
+      "tracefs_snapshot_create",
+      "tracefs_trace_output"
+    ],
+    "passed": true,
+    "checks": 10,
+    "snapshot": true
+  },
+  "quick_snapshot": {
+    "taskbar_hidden": true,
+    "frontend": "C# WinForms",
+    "registration": true,
+    "worker_hidden": true,
+    "native_progress": true,
+    "worker_cancel": true,
+    "error_message": true,
+    "worker_stdout": true,
+    "worker_console": true
+  }
+}

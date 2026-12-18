@@ -1,8 +1,10 @@
 """Shared quick-snapshot naming, service and explicit Agent write permission."""
 from datetime import datetime
+import os
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from tracefs import catalog, snapshot_service, store
 from tracefs.agent import AgentScope
@@ -36,6 +38,18 @@ class ContextSnapshotTests(unittest.TestCase):
                          for name in ("a.txt", "b.txt")))
         with catalog.catalog(self.repo) as db:
             self.assertEqual(unique_label(db, "base"), "base-2")
+
+    def test_saved_library_requires_a_catalog(self):
+        home = self.base / "profile"
+        home.mkdir()
+        saved = self.base / "moved-library"
+        saved.mkdir()
+        (home / "desktop-library.txt").write_text(str(saved), encoding="utf8")
+        with patch.dict(os.environ, {"TRACEFS_REPO": ""}):
+            self.assertEqual(snapshot_service.resolve_library(home), home / ".tracefs")
+            with catalog.catalog(saved, create=True):
+                pass
+            self.assertEqual(snapshot_service.resolve_library(home), saved)
 
     def test_service_creates_snapshot_and_skipped_sample(self):
         result = snapshot_service.create_snapshot(self.source, self.repo, "S1")

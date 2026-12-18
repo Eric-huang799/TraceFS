@@ -104,6 +104,15 @@ class McpSetupTests(unittest.TestCase):
         self.assertFalse((state / "files-v1.sqlite3").exists())
         self.assertFalse((state / "files-v1.sqlite3-wal").exists())
 
+    def test_snapshot_toggle_keeps_file_index_when_scopes_do_not_change(self):
+        state = self.home / "skills" / "one"
+        state.mkdir(parents=True)
+        mcp_setup.write_scopes(state, {"folder": str(self.folder), "repo": ""})
+        (state / "files-v1.sqlite3").write_text("x", encoding="utf8")
+        mcp_setup.write_scopes(state, {"folder": str(self.folder), "repo": "",
+                                        "snapshot": True})
+        self.assertTrue((state / "files-v1.sqlite3").exists())
+
     def test_disk_engine_hung_reply_times_out(self):
         from tracefs.disk import DiskIndex
 

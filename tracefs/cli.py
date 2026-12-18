@@ -215,6 +215,8 @@ def display(cmd, data):
                   f"回收 {data['freed']:,} 字节（{data['objects']} 个对象）")
             for item in data.get("failed", []):
                 print(f"  未能删除对象 {item['sha256']}：{item['error']}", file=sys.stderr)
+            if data.get("vacuum_error"):
+                print(f"  压缩 SQLite 失败：{data['vacuum_error']}", file=sys.stderr)
     elif cmd == "rename":
         print(f"已将快照 {data['previous']} 重命名为 {data['label']}")
     elif cmd == "gc":

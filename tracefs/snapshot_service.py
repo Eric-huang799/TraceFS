@@ -20,6 +20,7 @@ def resolve_library(home=None, repo=None):
     except OSError:
         saved = None
     if (saved and saved.is_absolute() and saved.is_dir()
+            and (saved / "catalog.sqlite3").is_file()
             and bundled.default_library(home, saved) == saved):
         return saved
     return home / ".tracefs"

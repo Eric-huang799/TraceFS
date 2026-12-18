@@ -383,7 +383,8 @@ async function runTask(kind,title,onDone){
  return finished;
 }
 async function watchBackground(kind,onDone){
- while(true){
+ const deadline=Date.now()+15*60*1000;
+ while(Date.now()<deadline){
   let t;
   try{t=await call('taskStatus')}catch(e){notify('后台任务状态不可用：'+errorMsg(e));return}
   if(t&&t.kind===kind&&!t.busy){
@@ -393,6 +394,7 @@ async function watchBackground(kind,onDone){
   }
   await pause(1500);
  }
+ notify('后台任务仍未结束，请稍后重试');
 }
 async function watchTask(kind,ctx){
  const titles={create:'创建快照',delete:'删除快照',gc:'清理归档库'};
@@ -412,7 +414,7 @@ async function finishTask(kind,ctx,t){
   }else if(kind==='delete'){
    if(t.cancelled&&!result.snapshot_removed){notify('已取消删除快照');return}
    await refreshIndex(ctx.keepLabel);
-   notify(`已删除快照 ${ctx.label}`+(result.freed?`，释放 ${fmtSize(result.freed)}`:'')+(result.failed?.length?`，${result.failed.length} 个对象未能删除`:'')+(result.cancelled?'；对象清理已取消，可稍后用清理功能回收':''));
+   notify(`已删除快照 ${ctx.label}`+(result.freed?`，释放 ${fmtSize(result.freed)}`:'')+(result.failed?.length?`，${result.failed.length} 个对象未能删除`:'')+(result.cancelled?'；对象清理已取消，可稍后用清理功能回收':'')+(result.vacuum_error?`；SQLite 压缩失败：${result.vacuum_error}`:''));
   }else if(kind==='gc'){
    if(t.cancelled&&!t.result){notify('已取消清理');return}
    await refreshIndex(ctx.keepLabel);
@@ -647,7 +649,7 @@ async function openMcp(){
 function mcpDialog(s){
  const row=(id,title,hint,value)=>{
   const path=esc(value||'');
-  return `<label class="mcpCheck"><input id="${id}On" type="checkbox" ${value&&s.enabled?'checked':''}>${title}<span class="hint">${hint}</span></label><div class="formInput"><input id="${id}" spellcheck="false" autocomplete="off" value="${path}" placeholder="选择或填写绝对路径"><button data-dir="${id}" title="选择授权目录">选择…</button></div>`
+  return `<label class="mcpCheck"><input id="${id}On" type="checkbox" ${value?'checked':''}>${title}<span class="hint">${hint}</span></label><div class="formInput"><input id="${id}" spellcheck="false" autocomplete="off" value="${path}" placeholder="选择或填写绝对路径"><button data-dir="${id}" title="选择授权目录">选择…</button></div>`
  };
  const states=s.states||[];
  const statePicker=states.length>1?`<label class="mcpCheck">Skill 授权位置</label><div class="formInput"><select id="mcpState">${states.map(x=>`<option value="${esc(x.path)}" ${x.path===s.skill_state?'selected':''}>${esc(x.label)}${x.exists?'（已配置）':'（未配置）'}</option>`).join('')}</select></div><p class="dim">发现 ${states.length} 个 TraceFS Skill 授权位置；本次只修改选中的这一份。</p>`:'';
@@ -661,6 +663,7 @@ function mcpDialog(s){
  ${row('mcpGallery','图库（--gallery，视觉搜图）','tracefs_search_images',s.scopes.gallery)}
  ${row('mcpRepo','归档库（--repo，查询与追溯）','tracefs_search_archive、tracefs_trace_output',s.scopes.repo)}
  <label class="mcpCheck"><input id="mcpSnapshot" type="checkbox" ${s.scopes.snapshot?'checked':''}>允许 Agent 建立快照<span class="hint">需要同时授权文件夹和归档库；只可建立快照，不能删除或恢复</span></label>
+ <p class="dim">关闭总开关不会撤销这里的快照写权限；已接入的客户端仍可继续写入。要撤销，请取消勾选「允许 Agent 建立快照」并保存。</p>
  ${prompt}`,'<button class="primary" id="submit">保存</button>');
  bindPickers();
  if($('#mcpState'))$('#mcpState').onchange=()=>locked(async()=>{

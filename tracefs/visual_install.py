@@ -182,7 +182,7 @@ def _verification_records(data):
     return {}
 
 
-def cached_verification(home, python, *, force=False):
+def cached_verification(home, python, *, force=False, allow_stale=False):
     """Return the last probe record while its interpreter/packages match and it is fresh."""
     if force:
         return None
@@ -208,6 +208,10 @@ def cached_verification(home, python, *, force=False):
     age = (datetime.now(timezone.utc) - checked).total_seconds()
     ttl = VERIFY_TTL if record.get("ok") else VERIFY_FAILURE_TTL
     if age < 0 or age > ttl:
+        if allow_stale and record.get("ok"):
+            stale = dict(record)
+            stale["expired"] = True
+            return stale
         return None
     return record
 
@@ -218,7 +222,9 @@ _VERIFY_LOCK = threading.Lock()
 def remember_verification(home, python, info):
     home = Path(home)
     home.mkdir(parents=True, exist_ok=True)
-    key = verification_key(python) or {"python": str(python)}
+    key = verification_key(python)
+    if not key:
+        return None
     payload = {
         **key,
         "ok": bool(info.get("ok")),
@@ -567,12 +573,14 @@ def runtime_state(home=None, *, force=False):
                 break
     if models is None:
         models = home / "models" / MODEL_NAME
-    record = cached_verification(home, python, force=force) if python is not None else None
-    verified = bool(record and record.get("ok"))
-    checked = record is not None
-    verify_error = "" if verified else ((record or {}).get("error", "") if checked else "")
+    record = cached_verification(home, python, force=force, allow_stale=True) if python is not None else None
+    grace = bool(record and record.get("ok") and record.get("expired"))
+    verified = bool(record and record.get("ok") and not record.get("expired"))
+    checked = bool(record and not record.get("expired"))
+    verify_error = "" if (verified or grace) else ((record or {}).get("error", "") if checked else "")
     return {"python": python or Path(""), "models": models, "source": source,
-            "verified": verified, "checked": checked, "verify_error": verify_error}
+            "verified": verified, "checked": checked, "grace": grace,
+            "verify_error": verify_error}
 
 
 def model_files_present(path):

@@ -17,7 +17,9 @@ def build_worker(target, stage):
     name = "TraceFS-Snapshot-Worker"
     icon = stage / "TraceFS.ico"
     make_icon(icon)
-    cmd = [sys.executable, "-B", "-m", "PyInstaller", "--onefile", "--windowed",
+    # The C# front starts this helper with CreateNoWindow; a console build
+    # guarantees that redirected stdout is available for the JSON protocol.
+    cmd = [sys.executable, "-B", "-m", "PyInstaller", "--onefile", "--console",
            "--noconfirm", "--noupx", "--name", name, "--paths", str(ROOT),
            "--specpath", str(stage), "--workpath", str(stage / "work"),
            "--distpath", str(target), "--version-file", str(resource(stage, name)),

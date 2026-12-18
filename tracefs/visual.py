@@ -82,7 +82,8 @@ class VisualSession:
         python_ok=py.is_absolute() and py.is_file()
         model_ok=model_files_present(weights)
         verified=bool(state.get("verified"))
-        if (python_ok and model_ok and not verified and state.get("checked") is False
+        grace=bool(state.get("grace"))
+        if (python_ok and model_ok and not verified and (grace or state.get("checked") is False)
                 and not self.setup.get("busy")):
             self._start_verify(py)
         with self.lock:
@@ -101,10 +102,10 @@ class VisualSession:
             else:
                 missing=""
             return dict(self.data,root=self.root,roots=self.roots,loading=bool(self.proc and not self.data["loaded"]),
-                        available=python_ok and model_ok and verified,missing=missing,
+                        available=python_ok and model_ok and (verified or grace),missing=missing,
                         verifying=verifying,verify_error=verify_error,
                         runtime=dict(source=state["source"],python=str(py) if python_ok else "",
-                                     models=str(weights),verified=verified),
+                                     models=str(weights),verified=verified,grace=grace),
                         setup=dict(self.setup),model="Qwen3-VL-Embedding-2B")
 
     def _start_verify(self, python):
@@ -200,7 +201,7 @@ class VisualSession:
         model=local(model)
         if not model_files_present(model):
             raise ValueError("缺少视觉模型，请在视觉搜图中点击「环境配置」并下载")
-        if not state.get("verified"):
+        if not (state.get("verified") or state.get("grace")):
             raise ValueError("视觉运行环境尚未通过验证，请在视觉搜图中点击「重新验证」")
         if self.read_only:
             if not self.db_path().is_file():
