@@ -2,9 +2,19 @@
 
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
-[下载 Windows x64 便携版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.5beta/TraceFS-1.1.5beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [接入第三方 Agent](docs/agent.md)
+[![当前权威版本](https://img.shields.io/badge/current-v1.1.5beta-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
+[![测试](https://img.shields.io/badge/tests-207%20passing-2ea043)](docs/verification.md)
+[![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](docs/cli.md)
+[![Rust](https://img.shields.io/badge/Rust-disk%20index-000000?logo=rust&logoColor=white)](disk-rs/README.md)
+[![MCP](https://img.shields.io/badge/MCP-stdio-blueviolet)](docs/agent.md)
+[![本地模型](https://img.shields.io/badge/AI-local%20%C2%B7%20offline-2ea043)](docs/local-ai.md)
+
+**当前权威版本：v1.1.5beta**（`v1.1.4` 保留为回退版本）。[下载 Windows x64 便携版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.5beta/TraceFS-1.1.5beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [接入第三方 Agent](docs/agent.md)
 
 ![TraceFS 主窗口，左侧切换全磁盘和归档库，顶部可打开视觉搜图](docs/images/home.png)
+
+**目录**：[开始使用](#开始使用) · [右键快照](#右键快照) · [全磁盘搜索](#全磁盘搜索) · [按画面找图](#按画面找图) · [追溯和恢复](#追溯和恢复) · [作为 Agent 工具](#作为-agent-工具) · [性能](#性能) · [验证与认证](#验证与认证) · [源码与构建](#源码与构建)
 
 ## 开始使用
 
@@ -75,9 +85,24 @@
 
 ## 性能
 
-测试得到：在 RTX 5080 Laptop GPU 上，模型就绪后首次收录 136 张图用时约 **10.64 秒**（约 12.8 张/秒）；原目录未变化时再次更新约 **73 毫秒**，复用已有向量。48 张 1600 × 1056 图片的建库速度约为 8.3 张/秒。实际速度取决于硬件、图片尺寸和模型加载状态。详见[性能实测](docs/performance.md)。
+测试得到：在 RTX 5080 Laptop GPU 上，模型就绪后首次收录 136 张图用时约 **10.64 秒**（约 12.8 张/秒）；原目录未变化时再次更新约 **73 毫秒**，复用已有向量。48 张 1600 × 1056 图片的建库速度约为 8.3 张/秒。实际速度取决于硬件、图片尺寸和模型加载状态。详见[性能实测](docs/performance.md)。当前版本会按显存自动选择视觉编码 batch 和预处理线程；本机自动档位为 `batch=24`，调度与 OOM 回退规则见[本地推理说明](docs/local-ai.md)。
 
-## 源码与验证
+## 验证与认证
+
+这些是当前版本的可复现自检记录，不依赖发布页上的口头承诺；完整命令、环境与结果见[验证记录](docs/verification.md)，原始数据见[自检记录](performance/self-test-1.1.5beta.json)。
+
+| 验证项 | 当前结果 |
+| --- | --- |
+| 自动化测试 | 207 项通过（197 核心 + 10 Skill） |
+| 桌面自检 | 版本、全盘搜索、后缀过滤、反查恢复、MCP 开关通过 |
+| AI / 视觉自检 | 文字、参考图、组合查询、WebP 筛选、模型加载与释放通过 |
+| Agent / MCP | 4 个查询工具 10 项检查通过；开启快照授权后 5 个工具 10 项检查通过 |
+| 右键快照 | C# 原生进度、隐藏 Worker、JSON 协议、取消、错误、注册卸载通过 |
+| 发布校验 | 4 个 EXE 的版本与 SHA-256 已核对，便携包和源码包均生成校验值 |
+
+[下载与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [验证记录](docs/verification.md) · [性能实测](docs/performance.md)
+
+## 源码与构建
 
 归档和追溯核心使用 Python 3.12 标准库。全磁盘搜索由 Rust 子进程完成，桌面窗口使用 C# 和 WebView2。视觉搜图采用 [Qwen3-VL-Embedding](https://github.com/QwenLM/Qwen3-VL-Embedding)。分目录索引参考 [VecDir](https://github.com/alpaim/vecDir)，图文组合搜索参考 [find-image](https://github.com/ceveyne/find-image-docs)。
 
