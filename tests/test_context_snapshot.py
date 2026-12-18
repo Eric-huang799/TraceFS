@@ -55,8 +55,8 @@ class ContextSnapshotTests(unittest.TestCase):
         result = snapshot_service.create_snapshot(self.source, self.repo, "S1")
         self.assertEqual(result["label"], "S1")
         self.assertEqual(result["files"], 2)
-        self.assertEqual(result["repo"], str(self.repo.resolve()))
-        self.assertEqual(result["source"], str(self.source.resolve()))
+        self.assertTrue(Path(result["repo"]).samefile(self.repo))
+        self.assertTrue(Path(result["source"]).samefile(self.source))
         self.assertEqual(result["skipped_sample"], [])
 
     def test_service_rejects_library_inside_source(self):

@@ -282,10 +282,10 @@ class McpSetupTests(unittest.TestCase):
             with patch.object(mcp_setup, "program_base", lambda: self.program):
                 mcp_setup.save(home, enabled=True, folder=str(self.base / "a"),
                                skill_state=str(older))
-            self.assertEqual(json.loads((older / "scopes.json").read_text(encoding="utf8"))["folder"],
-                             str(self.base / "a"))
-            self.assertEqual(json.loads((newer / "scopes.json").read_text(encoding="utf8"))["folder"],
-                             str(self.base / "b"))
+            self.assertTrue(Path(json.loads((older / "scopes.json").read_text(encoding="utf8"))["folder"]).samefile(
+                self.base / "a"))
+            self.assertTrue(Path(json.loads((newer / "scopes.json").read_text(encoding="utf8"))["folder"]).samefile(
+                self.base / "b"))
             self.assertTrue(mcp_setup.status(home)["multiple"])
 
 

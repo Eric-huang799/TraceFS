@@ -81,7 +81,7 @@ class ScopeTests(SnapshotCase):
         blocked = self.src / "blocked"
 
         def fake(path):
-            if os.path.normcase(str(path)) == os.path.normcase(str(blocked)):
+            if Path(path).resolve() == blocked.resolve():
                 raise PermissionError(13, "denied", str(path))
             return real(path)
 
