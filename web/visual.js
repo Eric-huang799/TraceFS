@@ -87,7 +87,11 @@ async function openVisual(initial=''){
   let msg=s.verifying?'正在验证视觉运行环境…':!s.available?'需要先配置视觉模型与运行环境':!s.root?'选择图片文件夹':
     s.busy?s.phase:(stats.total?`${diskCount(stats.total)} 个文件 · ${diskCount(stats.unique)} 张不同图片`:
     s.phase||'点击「建立索引」，首次处理需要一些时间');
+  const prof=s.profile||{};
+  if(prof.batch)msg+=` · 自动档位 ${prof.device==='cuda'?'GPU':'CPU'} · batch ${prof.batch}`+(prof.precision?` · ${prof.precision}`:'');
+  if(prof.oom_fallback)msg+=' · 已自动降低 batch';
   if(s.busy&&p.scanned)msg+=` · 已检查 ${diskCount(p.scanned)} · 新增 ${p.encoded} · 复用 ${p.reused}`;
+  if(s.busy&&p.encoded&&p.elapsed)msg+=` · ${(p.encoded/(p.elapsed/1000)).toFixed(1)} 张/秒`;
   if(!s.busy&&stats.total&&!stats.completed)msg+=' · 尚未完成，可继续更新';
   else if(!s.busy&&stats.completed)msg+=' · '+fmtDate(stats.completed*1000,true)+' 更新';
   if(p.skipped||p.inaccessible)msg+=` · 跳过 ${p.skipped} 张，${p.inaccessible} 处不可访问`;

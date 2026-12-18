@@ -117,7 +117,17 @@ class Gallery:
         self.last_id=0
         self.last_search={}
         self.selection=None
-        self.pool=ThreadPoolExecutor(max_workers=3,thread_name_prefix="images")
+        self.threads=3
+        self.pool=ThreadPoolExecutor(max_workers=self.threads,thread_name_prefix="images")
+
+    def set_threads(self,workers):
+        workers=max(1,min(8,int(workers or 3)))
+        if workers==self.threads:
+            return
+        old=self.pool
+        self.threads=workers
+        self.pool=ThreadPoolExecutor(max_workers=workers,thread_name_prefix="images")
+        old.shutdown(wait=False)
 
     def close(self):
         self.pool.shutdown(wait=True,cancel_futures=True)
@@ -232,6 +242,7 @@ class Gallery:
                 if len(pending)>=batch or time.perf_counter()-last>.35:
                     self.commit_batch(pending,stats)
                     self.db.commit()
+                    batch=min(batch,int(getattr(self.encoder,"batch",batch)) or batch)
                     yield dict(stats,elapsed=tick(start))
                     last=time.perf_counter()
             self.commit_batch(pending,stats)
@@ -494,7 +505,10 @@ def serve():
                     encoder.preload()
             elif action=="build":
                 if job is None:
-                    job=gallery.build(GPU_BATCH if encoder.device=="cuda" else 1)
+                    encoder.prepare_build()
+                    profile=getattr(encoder,"profile",{}) or {}
+                    gallery.set_threads(profile.get("threads",3))
+                    job=gallery.build(encoder.batch if encoder.device=="cuda" else 1)
                     emit(phase="正在检查目录")
             elif action=="search":
                 t=time.perf_counter()

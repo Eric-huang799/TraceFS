@@ -36,7 +36,7 @@ def build(target):
         data(ROOT/"runtime/tracefs-disk.exe", "runtime")
         data(ROOT/"disk-rs/MIT.txt", "notices/ev")
         for f in ("visual_worker.py", "visual_qwen.py", "visual_model.json", "visual_demand.py",
-                  "vl_stage_text.py", "vl_stage_vision.py"):
+                  "visual_profile.py", "vl_stage_text.py", "vl_stage_vision.py"):
             data(ROOT/"tracefs"/f, "tracefs")
         data(ROOT/"tracefs"/"visual_install.json", "tracefs")
         for pkg in ("mcp", "anyio", "pydantic", "pydantic-core", "starlette", "click",

@@ -20,9 +20,21 @@ class OnDemand:
         self.fast=self.full=None
         self.last_visual=0
 
+    @property
+    def batch(self):
+        return int(getattr(self.full,"batch",12)) if self.full is not None else 12
+
+    @property
+    def profile(self):
+        return getattr(self.full,"profile",{}) if self.full is not None else {}
+
     def preload(self):
         if self.stage=="index":
             self.encode(text="图片")
+
+    def prepare_build(self):
+        """Load the full encoder before a write job so the adaptive batch is known."""
+        self.standard()
 
     def can_trim(self):
         """Whether dropping only the vision parameters is supported on this device."""
@@ -60,8 +72,11 @@ class OnDemand:
     def ready(self,stage,start,model):
         self.stage=stage
         self.device=model.device
+        profile=getattr(model,"profile",{})
         self.emit(stage=stage,device=model.label,phase="就绪",load_ms=round((time.perf_counter()-start)*1000),
-                  allocation_mib=round(model.torch.cuda.memory_allocated()/2**20,1) if self.device=="cuda" else 0)
+                  allocation_mib=round(model.torch.cuda.memory_allocated()/2**20,1) if self.device=="cuda" else 0,
+                  profile=profile,batch=profile.get("batch"),budget=profile.get("budget"),
+                  precision=profile.get("precision"))
 
     def discard_fast(self):
         if self.fast is not None:
@@ -88,9 +103,14 @@ class OnDemand:
 
     def encode_batch(self,frames):
         # Preserve the tested, batched encoder for writes to the persistent index.
+        model=self.standard()
+        before=model.batch
         try:
-            return self.standard().encode(frames=frames)
+            return model.encode(frames=frames)
         finally:
+            if model.batch!=before:
+                self.emit(profile=model.profile,batch=model.batch,budget=model.budget,
+                          precision=model.profile.get("precision"))
             self.last_visual=time.monotonic()
 
     def encode(self,frames=(),text=""):

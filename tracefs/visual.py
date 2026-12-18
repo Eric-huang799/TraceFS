@@ -42,7 +42,7 @@ class VisualSession:
             self.roots=json.loads(self.config.read_text(encoding="utf8")) if self.config.exists() else []
         self.proc=None
         self.lock=threading.RLock()
-        self.data=dict(busy=False,searching=False,loaded=False,phase="",progress={},info={},error="")
+        self.data=dict(busy=False,searching=False,loaded=False,phase="",progress={},info={},error="",profile={})
         self.setup=dict(busy=False,stage="",message="",done=0,total=0,error="",source="")
         self.setup_cancel=None
         self._verify_generation=0
@@ -154,7 +154,8 @@ class VisualSession:
                     if not idle and not self.data["error"]:
                         self.data["error"]=base
                         exited=True
-                    self.data.update(loaded=False,busy=False,searching=False,phase="已释放模型",stage="off")
+                    self.data.update(loaded=False,busy=False,searching=False,phase="已释放模型",stage="off",
+                                     device="",profile={})
             proc.stdout.close()
             proc.stdin.close()
             proc.wait()
@@ -276,7 +277,8 @@ class VisualSession:
         with self.lock:
             proc,self.proc=self.proc,None
             loading=not self.data["loaded"] or self.data.get("stage")=="loading"
-            self.data.update(loaded=False,searching=False,busy=False,phase="已释放模型",stage="off")
+            self.data.update(loaded=False,searching=False,busy=False,phase="已释放模型",stage="off",
+                             device="",profile={})
         if proc:
             try:
                 if loading:
@@ -368,7 +370,7 @@ class VisualSession:
                 temp.write_text(json.dumps(self.roots),encoding="utf8")
                 temp.replace(self.config)
                 self.result=self.full=self.resume=None
-                self.data.update(phase="",error="",device="")
+                self.data.update(phase="",error="",device="",profile={})
                 self.inspect()
                 return self.status()
             if action=="build":

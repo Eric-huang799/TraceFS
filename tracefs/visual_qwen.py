@@ -2,8 +2,16 @@
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import time
+
+import numpy as np
+
+if __package__:
+    from .visual_profile import choose_profile
+else:
+    from visual_profile import choose_profile
 
 
 def verify(root):
@@ -58,9 +66,37 @@ class Qwen:
         if info["missing_keys"] or info["unexpected_keys"] or info.get("mismatched_keys"):
             raise ValueError("视觉模型权重与运行环境不匹配")
         self.model=wrapper.model.eval().to(self.device)
+        self.dtype=dtype
+        total=free=0
+        if self.device == "cuda":
+            total=torch.cuda.get_device_properties(torch.cuda.current_device()).total_memory
+            free=torch.cuda.mem_get_info()[0]
+        self.profile=choose_profile(
+            device=self.device, name=self.label, total_bytes=total, free_bytes=free,
+            bf16=(dtype == torch.bfloat16), cpu_count=os.cpu_count(), budget=self.budget)
+        self.batch=int(self.profile["batch"])
         self.load_ms = round((time.perf_counter()-start)*1000)
 
     def encode(self, frames=(), text=""):
+        if not (frames or text) or (text and len(frames)>1):
+            raise ValueError("请提供描述或参考图")
+        if not frames or len(frames) <= 1:
+            return self._encode(frames,text)
+        try:
+            return self._encode(frames,text)
+        except RuntimeError as exc:
+            if "out of memory" not in str(exc).lower():
+                raise
+            self.torch.cuda.empty_cache()
+            self.batch=max(1,len(frames)//2)
+            self.profile["batch"]=self.batch
+            self.profile["oom_fallback"]=True
+            middle=len(frames)//2
+            first=self.encode(frames[:middle],text)
+            second=self.encode(frames[middle:],text)
+            return np.concatenate((first,second),axis=0)
+
+    def _encode(self, frames=(), text=""):
         """Image inputs contain pixels and a constant instruction only. No names or paths."""
         torch = self.torch
         if not (frames or text) or (text and len(frames)>1):
