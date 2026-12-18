@@ -14,6 +14,16 @@ from tracefs.snapshot_service import create_snapshot
 # IProgressDialog from shell32.dll (the native Windows copy-style progress UI).
 _CLSID_PROGRESS = "{F8383852-FCD3-11D1-A6B9-006097DF5BD4}"
 _IID_PROGRESS = "{EBBC7C04-315E-11D2-B62F-006097DF5BD4}"
+_CLSID_TASKBAR = "{56FDF344-FD6D-11D0-958A-006097C9A090}"
+_IID_TASKBAR = "{56FDF342-FD6D-11D0-958A-006097C9A090}"
+_WS_EX_TOOLWINDOW = 0x00000080
+_WS_EX_APPWINDOW = 0x00040000
+_GWL_EXSTYLE = -20
+_SWP_NOMOVE = 0x0002
+_SWP_NOSIZE = 0x0001
+_SWP_NOZORDER = 0x0004
+_SWP_NOACTIVATE = 0x0010
+_SWP_FRAMECHANGED = 0x0020
 _MB_OK = 0x00000000
 _MB_ICONERROR = 0x00000010
 _MB_ICONWARNING = 0x00000030
@@ -98,6 +108,71 @@ def _exit_code(exc):
     return 2 if BUSY in str(exc) else 1
 
 
+class _TaskbarHider:
+    """Remove the taskbar button for every visible window of this process."""
+
+    def __init__(self):
+        self._thread = threading.Thread(target=self._run, daemon=True,
+                                       name="tracefs-taskbar-hider")
+        self._taskbar = None
+
+    def start(self):
+        self._thread.start()
+
+    def _make_taskbar(self):
+        try:
+            ole32 = ctypes.windll.ole32
+            ole32.CoInitializeEx(None, 2)
+            clsid = _guid(_CLSID_TASKBAR)
+            iid = _guid(_IID_TASKBAR)
+            ptr = c_void_p()
+            if ole32.CoCreateInstance(ctypes.byref(clsid), None, 1,
+                                      ctypes.byref(iid), ctypes.byref(ptr)) != 0:
+                return None
+            vtable = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(c_void_p))).contents
+            init = WINFUNCTYPE(c_long, c_void_p)(vtable[3])
+            delete_tab = WINFUNCTYPE(c_long, c_void_p, wintypes.HWND)(vtable[5])
+            if init(ptr) != 0:
+                return None
+            self._taskbar = (ptr, delete_tab)
+            return self._taskbar
+        except Exception:
+            return None
+
+    def _run(self):
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        process_id = kernel32.GetCurrentProcessId()
+        self._make_taskbar()
+
+        @WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visit(hwnd, _lparam):
+            try:
+                owner = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                if owner.value != process_id or not user32.IsWindowVisible(hwnd):
+                    return True
+                style = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
+                if not style & _WS_EX_TOOLWINDOW:
+                    user32.SetWindowLongW(hwnd, _GWL_EXSTYLE,
+                                          (style & ~_WS_EX_APPWINDOW) | _WS_EX_TOOLWINDOW)
+                    user32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
+                                        _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER
+                                        | _SWP_NOACTIVATE | _SWP_FRAMECHANGED)
+                if self._taskbar:
+                    self._taskbar[1](self._taskbar[0], hwnd)
+            except Exception:
+                pass
+            return True
+
+        while True:
+            try:
+                user32.EnumWindows(visit, 0)
+            except Exception:
+                pass
+            time.sleep(0.25)
+
+
 def _messagebox(text, flags=_MB_OK | _MB_ICONINFORMATION):
     try:
         ctypes.windll.user32.MessageBoxW(0, text, "TraceFS 快照",
@@ -120,6 +195,8 @@ class ProgressWindow:
         self.started = False
         self.ptr = None
         self.methods = {}
+        self._taskbar_hider = _TaskbarHider()
+        self._taskbar_hider.start()
         self._init_com()
 
     def _init_com(self):
