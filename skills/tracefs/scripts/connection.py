@@ -43,7 +43,7 @@ def sources(root):
     if root.is_file():
         with root.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != ZIP_SHA:
-                raise ValueError("源码包校验失败，请使用官方 TraceFS-1.1.3beta.zip")
+                raise ValueError("源码包校验失败，请使用官方 TraceFS-1.1.3beta-source.zip")
             f.seek(0)
             with zipfile.ZipFile(f) as z:
                 return {n.split("/", 1)[1]: z.read(n) for n in z.namelist()
