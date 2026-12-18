@@ -50,6 +50,28 @@ class McpSetupTests(unittest.TestCase):
         self.assertTrue(Path(state["config_path"]).is_file())
         self.assertIn("tracefs_find_files", state["prompt"])
 
+    def test_snapshot_permission_is_written_and_requires_both_scopes(self):
+        from tracefs import catalog
+        repo = self.base / "repo"
+        repo.mkdir()
+        with catalog.catalog(repo, create=True):
+            pass
+        with patch.object(mcp_setup, "program_base", lambda: self.program):
+            with self.assertRaisesRegex(ValueError, "同时授权文件夹和归档库"):
+                mcp_setup.save(self.home, enabled=True, folder=str(self.folder),
+                               snapshot=True)
+            state = mcp_setup.save(self.home, enabled=True, folder=str(self.folder),
+                                   repo=str(repo), snapshot=True)
+            scopes = json.loads(Path(state["scopes_file"]).read_text(encoding="utf8"))
+            self.assertTrue(scopes["snapshot"])
+            self.assertIn("--allow-snapshot", state["config"])
+            self.assertIn("tracefs_snapshot_create", state["prompt"])
+            state = mcp_setup.save(self.home, enabled=True, folder=str(self.folder),
+                                   repo=str(repo), snapshot=False)
+            scopes = json.loads(Path(state["scopes_file"]).read_text(encoding="utf8"))
+            self.assertNotIn("snapshot", scopes)
+            self.assertNotIn("--allow-snapshot", state["config"])
+
     def test_disable_removes_generated_files_but_keeps_shared_scopes(self):
         with patch.object(mcp_setup, "program_base", lambda: self.program):
             enabled = mcp_setup.save(self.home, enabled=True, folder=str(self.folder))

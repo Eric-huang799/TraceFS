@@ -34,9 +34,14 @@ def parser():
     snap = commands.add_parser("snapshot", help="为选定目录创建快照")
     run = commands.add_parser("run", help="执行选定的 Python 脚本并核对输入输出")
     commands.add_parser("runs", help="查看自动记录、失败原因和人工补录")
+    run.add_argument("directory")
+    run.add_argument("--label", required=True, help="库内唯一名称")
+    snap.add_argument("directory")
+    label = snap.add_mutually_exclusive_group(required=True)
+    label.add_argument("--label", help="库内唯一名称")
+    label.add_argument("--label-auto", action="store_true",
+                       help="按目录名和时间自动生成快照名")
     for s in (snap, run):
-        s.add_argument("directory")
-        s.add_argument("--label", required=True, help="库内唯一名称")
         origin = s.add_mutually_exclusive_group()
         origin.add_argument("--env", default="local", help="本地环境标识")
         origin.add_argument("--wsl", metavar="DISTRO", help="在指定 WSL 发行版中使用 Linux 绝对路径")
@@ -113,6 +118,10 @@ def execute(args, cancel=None):
         if args.max_mib < 0:
             raise ValueError("归档上限不能为负数")
         limit = -1 if args.index_only else args.max_mib * store.BLOCK
+        label = args.label
+        if args.cmd == "snapshot" and getattr(args, "label_auto", False):
+            from .snapshot_service import auto_snapshot_label
+            label = auto_snapshot_label(repo, args.directory)
         job = (declaration(args.run, args.script, args.input, args.config, args.output,
                            linux=args.wsl is not None)
                if args.cmd == "run" else None)
@@ -120,11 +129,11 @@ def execute(args, cancel=None):
             if getattr(args, "best_effort", False):
                 raise ValueError("WSL 快照暂不支持 --best-effort")
             from .wsl import capture
-            return capture(repo, args.directory, args.label, args.wsl, limit, job,
+            return capture(repo, args.directory, label, args.wsl, limit, job,
                            cancel=cancel)
         if job:
-            return run_python(repo, args.directory, args.label, args.env, limit, job)
-        return catalog.snapshot(repo, args.directory, args.label, args.env, limit,
+            return run_python(repo, args.directory, label, args.env, limit, job)
+        return catalog.snapshot(repo, args.directory, label, args.env, limit,
                                 best_effort=getattr(args, "best_effort", False),
                                 cancel=cancel)
     if args.cmd == "delete":

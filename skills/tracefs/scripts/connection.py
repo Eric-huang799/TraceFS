@@ -7,7 +7,7 @@ import sys
 import tempfile
 import zipfile
 
-CORE_SHA = "035de345989f150564964789cd2174ca90940da27c72aec1e0db70de64f3c9b5"
+CORE_SHA = "3b982b57773535f46b585ca2ee68439be420f7a9279fc67b00df3523cb24d1e5"
 ZIP_SHA = "a6715273903905d6a1a3fc958fbcff46d6540ff4689bad7d195a8850f2de46cd"
 SKILL = Path(__file__).resolve().parents[1]
 IDENTITY = hashlib.sha256(os.path.normcase(str(SKILL)).encode()).hexdigest()[:24]
@@ -110,8 +110,11 @@ def configure(args):
     if not (args.folder or args.gallery or args.repo):
         raise ValueError("至少需要一个已授权的 --folder、--gallery 或 --repo")
     prepare(args.core)
-    scope = load_core()(folder=args.folder, gallery=args.gallery, repo=args.repo)
+    scope = load_core()(folder=args.folder, gallery=args.gallery, repo=args.repo,
+                       allow_snapshot=bool(getattr(args, "snapshot", False)))
     cfg = {k: str(getattr(scope, k)) for k in ("folder", "gallery", "repo") if getattr(scope, k)}
+    if getattr(args, "snapshot", False):
+        cfg["snapshot"] = True
     if args.gallery:
         from tracefs.agent import directory
         from tracefs.visual import VisualSession

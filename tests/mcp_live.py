@@ -49,6 +49,8 @@ async def check(args, tmp):
     if args.visual:
         await asyncio.to_thread(build_index,tmp/"TraceFS",folder)
         params.extend(["--gallery",str(folder)])
+    if args.snapshot:
+        params.append("--allow-snapshot")
     if not args.exe:
         params = ["-B","-X","utf8","-m","tracefs.mcp_server",*params]
     env = dict(os.environ,LOCALAPPDATA=str(tmp),TRACEFS_VISUAL_PYTHON=sys.executable)
@@ -58,8 +60,9 @@ async def check(args, tmp):
         assert hello.serverInfo.version==VERSION,hello.serverInfo
         tools=(await session.list_tools()).tools
         names=sorted(t.name for t in tools)
-        assert all(t.annotations.readOnlyHint and not t.annotations.destructiveHint for t in tools)
-        assert len(tools)==(4 if args.visual else 3), names
+        assert all(t.annotations.readOnlyHint and not t.annotations.destructiveHint
+                   for t in tools if t.name!="tracefs_snapshot_create")
+        assert len(tools)==((4 if args.visual else 3)+(1 if args.snapshot else 0)), names
 
         async def query(name, **kw):
             data = await session.call_tool("tracefs_"+name,kw)
@@ -92,6 +95,10 @@ async def check(args, tmp):
         assert answers==expected,(answers,expected)
         assert (await session.call_tool("tracefs_trace_output",{"sha256":"bad"})).isError
         assert (await session.call_tool("tracefs_search_archive",{"query":"a","limit":51})).isError
+        if args.snapshot:
+            snap=await query("snapshot_create",label="agent-live")
+            assert snap["label"]=="agent-live" and snap["files"]>0, snap
+            assert str(tmp) not in str(snap)
         if args.visual:
             visual=await query("search_images",query="蓝色折线 ext:webp")
             assert visual["items"][0]["path"]=="formats/curve.WEBP"
@@ -110,5 +117,6 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--exe",type=Path)
     parser.add_argument("--visual",action="store_true")
+    parser.add_argument("--snapshot",action="store_true")
     with tempfile.TemporaryDirectory() as work:
         asyncio.run(asyncio.wait_for(check(parser.parse_args(),Path(work)),timeout=420))

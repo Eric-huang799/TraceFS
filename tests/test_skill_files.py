@@ -69,6 +69,20 @@ class FileSkillTests(unittest.TestCase):
             {"kind": "version", "label": "V2", "environment": "local-A", "path": "plot.py"}
         ])
 
+    def test_snapshot_requires_explicit_skill_permission(self):
+        from tracefs.bundled import prepare
+        from winbuild.check_assets import generate
+        repo = prepare(self.home / "archive", generate(self.home))
+        (self.root / "one.txt").write_text("one", encoding="utf8")
+        self.call("setup", "--replace", "--folder", str(self.root), "--repo", str(repo))
+        denied = self.call("snapshot", "--label", "Denied", ok=False)
+        self.assertIn("尚未授权", denied["error"])
+        self.call("setup", "--replace", "--folder", str(self.root), "--repo", str(repo),
+                  "--snapshot")
+        created = self.call("snapshot", "--label", "SkillSnap")
+        self.assertEqual(created["label"], "SkillSnap")
+        self.assertEqual(created["files"], 1)
+
     def test_next_page_and_different_query_do_not_rewalk(self):
         for i in range(80):
             (self.root / f"item{i:02}.csv").touch()

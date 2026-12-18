@@ -1,4 +1,4 @@
-"""Read-only queries in scopes fixed by the process owner, never by tool calls."""
+"""Scoped queries and explicitly authorized snapshot creation for the Agent."""
 from contextlib import contextmanager
 import json
 from pathlib import Path
@@ -43,7 +43,8 @@ def page(items: list, total: int, offset: int) -> dict:
 
 
 class AgentScope:
-    def __init__(self, *, folder=None, gallery=None, repo=None, home=None):
+    def __init__(self, *, folder=None, gallery=None, repo=None, home=None,
+                 allow_snapshot=False):
         if not (folder or gallery or repo):
             raise ValueError("至少需要指定 --folder、--gallery 或 --repo 中的一项")
         self.folder = directory(folder) if folder else None
@@ -52,6 +53,9 @@ class AgentScope:
         self.home = home or bundled.profile()
         if self.repo and not (self.repo / "catalog.sqlite3").is_file():
             raise ValueError("--repo 需要指向包含 catalog.sqlite3 的归档库")
+        self.allow_snapshot = bool(allow_snapshot)
+        if self.allow_snapshot and not (self.folder and self.repo):
+            raise ValueError("允许建立快照需要同时授权 --folder 和 --repo")
         self.temp = self.disk = self.visual = None
         self._disk_lock = threading.Lock()
         self._visual_lock = threading.Lock()
@@ -149,6 +153,18 @@ class AgentScope:
             yield db
         finally:
             db.close()
+
+    def snapshot(self, label="", best_effort=True, progress=None, cancel=None) -> dict:
+        if not self.allow_snapshot:
+            raise ValueError("未授权建立快照")
+        if not (self.folder and self.repo):
+            raise ValueError("建立快照需要同时授权 --folder 和 --repo")
+        from .snapshot_service import create_snapshot
+        result = create_snapshot(self.folder, self.repo, label, home=self.home,
+                                 best_effort=best_effort, progress=progress, cancel=cancel)
+        for key in ("root", "source", "repo"):
+            result.pop(key, None)
+        return result
 
     def archive(self, query: str, latest: bool, offset: int, limit: int) -> dict:
         with self.catalog(query_timeout=QUERY_TIMEOUT) as db:

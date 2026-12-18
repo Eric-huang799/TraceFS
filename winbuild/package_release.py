@@ -27,7 +27,7 @@ EXCLUDED_FILES = {
     "tests/skill_live.py",
     "benchmarks/skill_files.py",
 }
-EXECUTABLES = ("TraceFS.exe", "TraceFS-Agent.exe")
+EXECUTABLES = ("TraceFS.exe", "TraceFS-Agent.exe", "TraceFS-Snapshot.exe")
 VERSION_PATTERN = r"\d+\.\d+\.\d+(?:[-.]?(?:alpha|beta|rc|pre|preview|dev)[0-9A-Za-z]*)?"
 
 
@@ -140,6 +140,7 @@ def build_portable(version, dist, target, build_info=None):
         for source, name in (
             (docs / "agent.example.json", "agent.example.json"),
             (docs / "reliability.md", "一致性、断电与垃圾回收.md"),
+            (docs / "context-snapshot.md", "右键快照.md"),
             (ROOT / "winbuild" / "EUPL-1.2.txt", "EUPL-1.2.txt"),
             (ROOT / "disk-rs" / "MIT.txt", "MIT-everything-rs.txt"),
             (ROOT / "winbuild" / "THIRD_PARTY.txt", "THIRD_PARTY.txt"),
@@ -186,7 +187,7 @@ def verify_portable(target):
             if f"TraceFS/{name}" not in names:
                 raise SystemExit(f"portable archive missing {name}")
         for name in ("使用说明.md", "本地推理说明.md", "Agent接入.md", "README.md",
-                     "一致性、断电与垃圾回收.md"):
+                     "一致性、断电与垃圾回收.md", "右键快照.md"):
             if f"TraceFS/{name}" not in names:
                 raise SystemExit(f"portable archive missing {name}")
 

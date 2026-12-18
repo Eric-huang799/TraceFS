@@ -660,6 +660,7 @@ function mcpDialog(s){
  ${row('mcpFolder','文件夹（--folder，查找文件名）','tracefs_find_files',s.scopes.folder)}
  ${row('mcpGallery','图库（--gallery，视觉搜图）','tracefs_search_images',s.scopes.gallery)}
  ${row('mcpRepo','归档库（--repo，查询与追溯）','tracefs_search_archive、tracefs_trace_output',s.scopes.repo)}
+ <label class="mcpCheck"><input id="mcpSnapshot" type="checkbox" ${s.scopes.snapshot?'checked':''}>允许 Agent 建立快照<span class="hint">需要同时授权文件夹和归档库；只可建立快照，不能删除或恢复</span></label>
  ${prompt}`,'<button class="primary" id="submit">保存</button>');
  bindPickers();
  if($('#mcpState'))$('#mcpState').onchange=()=>locked(async()=>{
@@ -675,7 +676,7 @@ function mcpDialog(s){
   const folder=$('#mcpFolderOn').checked?val('mcpFolder'):'';
   const gallery=$('#mcpGalleryOn').checked?val('mcpGallery'):'';
   const repo=$('#mcpRepoOn').checked?val('mcpRepo'):'';
-  const next=await call('mcp',{action:'save',enabled:$('#mcpEnabled').checked,folder,gallery,repo,skill_state:$('#mcpState')?.value||s.skill_state||''});
+  const next=await call('mcp',{action:'save',enabled:$('#mcpEnabled').checked,folder,gallery,repo,snapshot:$('#mcpSnapshot')?.checked||false,skill_state:$('#mcpState')?.value||s.skill_state||''});
   mcpDialog(next);
  });
 }

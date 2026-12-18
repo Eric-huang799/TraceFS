@@ -26,6 +26,7 @@
 | 查找文件名、路径、后缀 | `--folder` 指向现有文件夹，包含子目录 |
 | 按画面或参考图搜索 | `--gallery` 指向同一 Windows 用户在桌面版中已建立视觉索引的文件夹 |
 | 查归档、追溯脚本和运行 | `--repo` 直接指向含 `catalog.sqlite3` 的归档库 |
+| 允许 Agent 建立快照 | 同时提供 `--folder` 和 `--repo`，再加 `--snapshot` |
 
 ## 3. 连接源码
 
@@ -41,6 +42,7 @@ python -I -S -B -X utf8 $tool status
 
 - 省略 `--core` 时自动复用本安装的已校验核心，或检查仓库及桌面 `TraceFS` 源码。独立便携版用户若缺源码，由 Agent 从 [官方 v1.1.3beta 源码包](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.3beta/TraceFS-1.1.3beta-source.zip) 取回 ZIP，将其绝对路径作为 `--core`。脚本会校验源码包和核心内容，只缓存 Python 代码与模型配置。校验失败就停止，不跳过检查。
 - `images` 使用桌面版已有的视觉索引和本机推理环境。需要时在 `setup` 增加 `--models` 指向含 `Qwen3-VL-Embedding-2B` 的目录，可用 `TRACEFS_VISUAL_PYTHON` 指向已安装视觉依赖的解释器。若没有相应模型或索引，告知用户[准备步骤](https://github.com/Eric-huang799/TraceFS/blob/main/docs/local-ai.md)，仅继续已获授权且可用的功能。首次图像查询应留出模型加载时间。
+- 只有用户明确同意把授权文件夹归档到授权归档库时，才加 `--snapshot`。它只增加建立本地快照的能力，不增加删除、GC、恢复或执行代码的能力；`snapshot` 工具仍受维护锁和 64 MiB 规则约束。
 
 ## 4. 验证并交付
 
@@ -49,6 +51,7 @@ python -I -S -B -X utf8 $tool status
 - `files` 或 `archive` 查询一个随机文件名，设 `--limit 1`，成功返回 `items`、`total` 即可，零条命中也正常。首次文件检索要建立索引，大目录请留出时间。平时 `files` 默认最多返回 50 条，翻页沿用原查询与返回的偏移量。
 - `trace` 可用 64 个零组成的摘要做只读检查，或使用用户选定的归档摘要。
 - `images` 运行一次有画面描述的查询，核对返回的结构和后缀。仅安装成功、索引为空或模型加载失败时，不宣称视觉搜索已通过。
+- 只有已用 `--snapshot` 授权时，才用 `snapshot` 建立一次本地快照；核对返回的 `label`、`files` 和跳过统计，不要把快照说成删除或恢复。
 
 告知用户安装位置、验证通过的功能、无法使用的功能及原因。若客户端需要重新加载 Skill，说明重新载入方法。提供一条符合已授权范围的自然语言示例。
 

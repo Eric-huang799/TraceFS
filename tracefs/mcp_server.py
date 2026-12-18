@@ -21,6 +21,8 @@ LIMIT = Annotated[int, Field(ge=1, le=50, description="Maximum results per page"
 OFFSET = Annotated[int, Field(ge=0, le=50000, description="Use next_offset from the previous page")]
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
                             idempotentHint=True, openWorldHint=False)
+SNAPSHOT = ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                           idempotentHint=False, openWorldHint=False)
 
 
 def safe_error(exc):
@@ -47,7 +49,7 @@ async def invoke_operation(scope, operation, **args) -> dict[str, Any]:
         # images has its own 180-second search deadline.  Wrapping either
         # in a shorter total deadline contradicts that design and leaves an
         # abandoned to_thread worker holding the per-resource lock.
-        if name in ("files", "images"):
+        if name in ("files", "images", "snapshot"):
             return await call
         return await asyncio.wait_for(call, timeout=ARCHIVE_TIMEOUT)
     except asyncio.TimeoutError:
@@ -111,6 +113,17 @@ def create_server(scope: AgentScope) -> FastMCP:
             Follow next_offset to get further versions or runs. Does not read live files."""
             return await invoke_operation(scope, scope.origins, sha256=sha256, limit=limit, offset=offset)
 
+        if scope.folder and scope.allow_snapshot:
+            @app.tool(name="tracefs_snapshot_create", annotations=SNAPSHOT)
+            async def snapshot_create(
+                label: Annotated[str, Field(max_length=64,
+                                            description="Optional label; empty uses the folder name and timestamp")] = "",
+            ) -> dict[str, Any]:
+                """Create a local snapshot of the authorized --folder in --repo.
+                Requires an explicit --allow-snapshot grant. Uses best-effort scanning,
+                returns counts and skipped samples, and never deletes or restores data."""
+                return await invoke_operation(scope, scope.snapshot, label=label)
+
     return app
 
 
@@ -130,6 +143,8 @@ def main():
     parser.add_argument("--folder", help="Local file search root")
     parser.add_argument("--gallery", help="Existing TraceFS visual index root")
     parser.add_argument("--repo", help="Folder containing catalog.sqlite3")
+    parser.add_argument("--allow-snapshot", action="store_true",
+                        help="Allow snapshot creation from the authorized folder into the repo")
     args = parser.parse_args()
     try:
         scope = AgentScope(**vars(args))

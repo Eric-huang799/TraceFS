@@ -169,6 +169,17 @@ class ReleaseTests(unittest.TestCase):
         installed["handler"](signal.SIGINT, None)
         self.assertTrue(cancel.is_set())
 
+    def test_cli_label_auto_uses_the_folder_name(self):
+        from tracefs import cli
+        (self.photos / "a.txt").write_text("a", encoding="utf8")
+        args = cli.parser().parse_args([
+            "--repo", str(self.tmp / "auto-repo"), "--json",
+            "snapshot", str(self.photos), "--label-auto",
+        ])
+        result = cli.execute(args)
+        self.assertTrue(result["label"].startswith("图库-"))
+        self.assertEqual(result["files"], 1)
+
     def test_agent_query_has_an_internal_timeout(self):
         repo = prepare(self.tmp/"library",generate(self.tmp))
         scope = AgentScope(repo=repo)

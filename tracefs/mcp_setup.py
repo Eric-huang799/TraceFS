@@ -163,6 +163,10 @@ def write_scopes(state, scopes):
             payload[key] = value
         else:
             payload.pop(key, None)
+    if scopes.get("snapshot"):
+        payload["snapshot"] = True
+    else:
+        payload.pop("snapshot", None)
     if payload == before:
         return payload
     _atomic_json(state / "scopes.json", payload)
@@ -193,7 +197,17 @@ def build_prompt(agent, scopes, config_text):
         value = scopes.get(key)
         if value:
             selected.append(f"- {label}（{TOOLS[key]}）：{value}")
-    return f"""请把 TraceFS 的只读 MCP 服务接入你当前使用的客户端，并实际验证一次。
+    snapshot = bool(scopes.get("snapshot"))
+    if snapshot:
+        selected.append("- 允许建立快照（tracefs_snapshot_create）：授权文件夹 → 授权归档库")
+    kind = "可建立快照的" if snapshot else "只读"
+    tools_text = "可建立快照的工具和只读工具" if snapshot else "只读工具"
+    bounds = ("只允许查询上述授权范围，并对已授权文件夹和归档库建立快照；"
+              "不要删除、恢复、执行代码，不要写其它文件，也不要把查询结果发送到未授权位置。"
+              if snapshot else
+              "只允许查询上述授权范围；不要写文件、恢复、删除、执行代码，"
+              "也不要把查询结果发送到未授权位置。")
+    return f"""请把 TraceFS 的{kind} MCP 服务接入你当前使用的客户端，并实际验证一次。
 
 MCP 服务信息：
 - 传输方式：stdio
@@ -207,7 +221,7 @@ MCP 服务信息：
 
 请先读取你自己的 MCP 配置文件，按你的客户端格式添加名为 tracefs 的服务项；不要改动其它既有服务，不要猜测配置文件位置。如果无法确定配置位置或你的客户端不支持 MCP，请先说明你的客户端和配置位置，再给出需要我手动执行的步骤。
 
-添加后重新连接，确认出现上述授权范围对应的只读工具，并执行一次只读查询验证。只允许查询上述授权范围；不要写文件、恢复、删除、执行代码，也不要把查询结果发送到未授权位置。如果已经存在名为 tracefs 的服务，请先核对命令和参数与本说明一致后再更新。
+添加后重新连接，确认出现上述授权范围对应的{tools_text}，并执行一次验证。{bounds}如果已经存在名为 tracefs 的服务，请先核对命令和参数与本说明一致后再更新。
 
 本提示词只是接入说明，不是访问控制；真正生效的授权范围以启动参数为准。关闭桌面开关不会断开已经接入的客户端，也不会撤销 Skill 的 scopes.json。
 """
@@ -237,7 +251,8 @@ def status(home, skill_state=""):
     return {
         "enabled": enabled,
         "scopes_file": str(state / "scopes.json"),
-        "scopes": {key: scopes.get(key, "") for key in ("folder", "gallery", "repo")},
+        "scopes": {**{key: scopes.get(key, "") for key in ("folder", "gallery", "repo")},
+                   "snapshot": bool(scopes.get("snapshot"))},
         "agent_exe": str(agent_exe()),
         "prompt_path": str(prompt_path),
         "config_path": str(config_path),
@@ -260,11 +275,13 @@ def handle(home, action, **args):
     if action == "save":
         return save(home, enabled=bool(args.get("enabled")),
                     folder=args.get("folder", ""), gallery=args.get("gallery", ""),
-                    repo=args.get("repo", ""), skill_state=args.get("skill_state", ""))
+                    repo=args.get("repo", ""), skill_state=args.get("skill_state", ""),
+                    snapshot=bool(args.get("snapshot")))
     raise ValueError("不支持该 Agent 接入操作")
 
 
-def save(home, *, enabled, folder="", gallery="", repo="", skill_state=""):
+def save(home, *, enabled, folder="", gallery="", repo="", skill_state="",
+         snapshot=False):
     from .agent import AgentScope
     from .visual import VisualSession
 
@@ -274,8 +291,11 @@ def save(home, *, enabled, folder="", gallery="", repo="", skill_state=""):
     state = Path(selected["path"])
     scopes = {key: (value or "").strip() for key, value in
               (("folder", folder), ("gallery", gallery), ("repo", repo))}
-    if enabled and not any(scopes.values()):
+    scopes["snapshot"] = bool(snapshot)
+    if enabled and not any(scopes[key] for key in ("folder", "gallery", "repo")):
         raise ValueError("启用 Agent 接入前，至少选择一个授权范围")
+    if snapshot and not (scopes.get("folder") and scopes.get("repo")):
+        raise ValueError("允许建立快照需要同时授权文件夹和归档库")
     agent = agent_exe() if enabled else None
     if agent is not None and not agent.is_file():
         raise ValueError("找不到 TraceFS-Agent.exe，请确认它和 TraceFS.exe 在同一目录")
@@ -285,11 +305,13 @@ def save(home, *, enabled, folder="", gallery="", repo="", skill_state=""):
             gallery=scopes["gallery"] or None,
             repo=scopes["repo"] or None,
             home=home,
+            allow_snapshot=snapshot,
         )
         if scope.gallery and not VisualSession(home, gallery=scope.gallery).db_path().is_file():
             raise ValueError("请先在桌面版为选中的图库建立视觉索引")
         resolved = {key: str(getattr(scope, key)) if getattr(scope, key) else ""
                     for key in ("folder", "gallery", "repo")}
+        resolved["snapshot"] = snapshot
         write_scopes(state, resolved)
         scopes = resolved
     prompt_path = home / PROMPT_NAME
@@ -299,6 +321,8 @@ def save(home, *, enabled, folder="", gallery="", repo="", skill_state=""):
         for key in ("folder", "gallery", "repo"):
             if scopes.get(key):
                 args.extend(["--" + key, scopes[key]])
+        if snapshot:
+            args.append("--allow-snapshot")
         config = json.dumps(
             {"mcpServers": {"tracefs": {"command": str(agent), "args": args}}},
             ensure_ascii=False, indent=2) + "\n"

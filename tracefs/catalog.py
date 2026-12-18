@@ -232,10 +232,13 @@ def publish(repo, root, label, env, rows, observation=None, host_path=None, skip
         objects, stored = db.execute(totals).fetchone()
         for name, reason in skipped or ():
             db.execute("INSERT OR REPLACE INTO skipped VALUES(?,?,?)", (sid, name, reason))
+        sample = [dict(path=row["path"], reason=row["reason"]) for row in db.execute(
+            "SELECT path,reason FROM skipped WHERE snapshot=? ORDER BY path LIMIT 20", (sid,))]
         result = dict(label=label, files=count, index_only=index_only, versions=versions,
                       new_objects=objects-prior_count, added_bytes=stored-prior_size,
                       objects=objects, environment=env, root=str(root),
-                      skipped=len(skipped) if skipped else 0)
+                      skipped=len(skipped) if skipped else 0,
+                      skipped_sample=sample)
         if observation is not None:
             result.update(bind(db, sid, label, observation))
         return result
