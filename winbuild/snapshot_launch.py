@@ -73,6 +73,12 @@ def _notify(message):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     quiet = "--quiet" in argv
+    if "--worker" in argv:
+        argv = [arg for arg in argv if arg != "--worker"]
+        if not argv:
+            return 2
+        from tracefs.snapshot_worker import run
+        return run(argv[0])
     if argv and argv[0] in ("--register", "--unregister"):
         try:
             if argv[0] == "--register":

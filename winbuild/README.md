@@ -36,7 +36,7 @@ python -B -m winbuild.compile_ui
 python -B -m winbuild.snapshot
 ```
 
-输出 `work\studio\TraceFS-Snapshot.exe`。它只含快照核心和 Windows 原生 Shell 进度对话框，不打包 Tk、磁盘引擎、视觉 worker 或模型；进度窗和结果提示不占任务栏，进程本身仍会在任务管理器中短暂出现。需要同目录的 `TraceFS.exe` 才能注册右键菜单。运行 `TraceFS-Snapshot.exe --register` / `--unregister` 写入或删除当前用户的经典菜单；自动化可追加 `--quiet`。
+输出 `work\studio\TraceFS-Snapshot.exe`（C# 原生前端）和 `work\studio\TraceFS-Snapshot-Worker.exe`（Python 快照核心，隐藏运行）。前端不打包 Tk，也不加载 WebView2、磁盘引擎、视觉 worker 或模型；进度窗和结果提示不占任务栏，两个进程都只短暂出现。前端需要同目录的 Worker 提供快照核心，并需要 `TraceFS.exe` 注册右键菜单。运行 `TraceFS-Snapshot.exe --register` / `--unregister` 写入或删除当前用户的经典菜单；自动化可追加 `--quiet`。
 
 Pillow 11.3.0 亦用于 WebP 首帧解码和 PNG 编码，构建环境应支持 WebP。打包自检包含同名的 WebP 和 JPG，核对自动识别、下拉筛选、缩略图和空结果。加上 `--ai` 时还会验证 WebP 实际模型推理。
 
@@ -54,13 +54,13 @@ python -m venv work\agent-env
 
 ### 发布打包
 
-在两个 EXE 都已生成、且工作树干净时，从项目根目录运行：
+在全部 EXE 都已生成、且工作树干净时，从项目根目录运行：
 
 ```powershell
 python -B -m winbuild.package_release
 ```
 
-脚本会先断言 `work\studio` 中同时存在 `TraceFS.exe`、`TraceFS-Agent.exe` 和 `TraceFS-Snapshot.exe`，并核对三者的 Windows `ProductVersion`、Agent 的 `--version` 输出和 `VERSION` 一致；随后读取 `performance/self-test-<版本>.json` 的 EXE 哈希，不一致时拒绝干净工作树出包。再生成 `TraceFS-<版本>-win-x64.zip`、`TraceFS-<版本>-source.zip` 和 `SHA256.txt`，并检查便携包中的三个 EXE 与文档齐全。`--allow-dirty` 会在两个 ZIP 中写入 `BUILD-INFO.txt`（提交号、脏树输出、EXE 哈希和自测记录状态），仅用于本地测试构建。源码包按 v1.1.0 以来的惯例不含 `skills/`；加 `--update-skill-pin` 可在生成源码包后自动把 Skill 的 `connection.py` 中 `CORE_SHA`、`ZIP_SHA`、版本前缀和安装文档链接更新到新版本（随后应提交这些变更）。发布文档模板在 `winbuild/package_docs`，便携包的推理/Agent 文档在打包时从 `docs/` 生成并改写链接。
+脚本会先断言 `work\studio` 中同时存在 `TraceFS.exe`、`TraceFS-Agent.exe`、`TraceFS-Snapshot.exe` 和 `TraceFS-Snapshot-Worker.exe`，并核对四者的 Windows `ProductVersion`、Agent 的 `--version` 输出和 `VERSION` 一致；随后读取 `performance/self-test-<版本>.json` 的 EXE 哈希，不一致时拒绝干净工作树出包。再生成 `TraceFS-<版本>-win-x64.zip`、`TraceFS-<版本>-source.zip` 和 `SHA256.txt`，并检查便携包中的四个 EXE 与文档齐全。`--allow-dirty` 会在两个 ZIP 中写入 `BUILD-INFO.txt`（提交号、脏树输出、EXE 哈希和自测记录状态），仅用于本地测试构建。源码包按 v1.1.0 以来的惯例不含 `skills/`；加 `--update-skill-pin` 可在生成源码包后自动把 Skill 的 `connection.py` 中 `CORE_SHA`、`ZIP_SHA`、版本前缀和安装文档链接更新到新版本（随后应提交这些变更）。发布文档模板在 `winbuild/package_docs`，便携包的推理/Agent 文档在打包时从 `docs/` 生成并改写链接。
 
 桌面自检额外核对：MCP 开关默认关闭；启用某一范围后生成的配置只含该范围且命令指向与桌面 EXE 同级的 `TraceFS-Agent.exe`；关闭后移除生成的提示词。Agent 的独立门禁仍是 `tests.mcp_live`。
 

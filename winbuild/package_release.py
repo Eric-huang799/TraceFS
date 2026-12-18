@@ -27,7 +27,8 @@ EXCLUDED_FILES = {
     "tests/skill_live.py",
     "benchmarks/skill_files.py",
 }
-EXECUTABLES = ("TraceFS.exe", "TraceFS-Agent.exe", "TraceFS-Snapshot.exe")
+EXECUTABLES = ("TraceFS.exe", "TraceFS-Agent.exe", "TraceFS-Snapshot.exe",
+               "TraceFS-Snapshot-Worker.exe")
 VERSION_PATTERN = r"\d+\.\d+\.\d+(?:[-.]?(?:alpha|beta|rc|pre|preview|dev)[0-9A-Za-z]*)?"
 
 
@@ -221,6 +222,8 @@ def main():
             f"self_test={self_test} ({record.name})\n"
             f"TraceFS.exe={hashes['TraceFS.exe']}\n"
             f"TraceFS-Agent.exe={hashes['TraceFS-Agent.exe']}\n"
+            f"TraceFS-Snapshot.exe={hashes['TraceFS-Snapshot.exe']}\n"
+            f"TraceFS-Snapshot-Worker.exe={hashes['TraceFS-Snapshot-Worker.exe']}\n"
             f"--- git status --porcelain ---\n{dirty}\n"
         )
     count = build_source(VERSION, source, build_info)
