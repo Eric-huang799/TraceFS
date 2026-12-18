@@ -165,14 +165,17 @@ def update_skill_pin(version, source):
     text = connection.read_text(encoding="utf8")
     text = re.sub(r'CORE_SHA = "[0-9a-f]{64}"', f'CORE_SHA = "{check.hexdigest()}"', text)
     text = re.sub(r'ZIP_SHA = "[0-9a-f]{64}"', f'ZIP_SHA = "{sha256_file(source)}"', text)
-    text = re.sub(r"TraceFS-\d+\.\d+\.\d+", f"TraceFS-{version}", text)
-    text = re.sub(r"TraceFS \d+\.\d+\.\d+ 核心", f"TraceFS {version} 核心", text)
+    text = re.sub(r"TraceFS-\d+\.\d+\.\d+(?:[-.]?[0-9A-Za-z]+)?",
+                  f"TraceFS-{version}", text)
+    text = re.sub(r"TraceFS \d+\.\d+\.\d+(?:[-.]?[0-9A-Za-z]+)? 核心",
+                  f"TraceFS {version} 核心", text)
     connection.write_text(text, encoding="utf8")
     setup = ROOT / "skills" / "tracefs" / "references" / "setup.md"
     if setup.is_file():
         setup_text = setup.read_text(encoding="utf8")
-        setup_text = re.sub(r"v\d+\.\d+\.\d+", f"v{version}", setup_text)
-        setup_text = re.sub(r"TraceFS-\d+\.\d+\.\d+-source\.zip",
+        setup_text = re.sub(r"v\d+\.\d+\.\d+(?:[-.]?[0-9A-Za-z]+)?",
+                            f"v{version}", setup_text)
+        setup_text = re.sub(r"TraceFS-\d+\.\d+\.\d+(?:[-.]?[0-9A-Za-z]+)?-source\.zip",
                             f"TraceFS-{version}-source.zip", setup_text)
         setup.write_text(setup_text, encoding="utf8")
     return check.hexdigest(), sha256_file(source)

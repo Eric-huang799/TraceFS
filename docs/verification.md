@@ -1,6 +1,6 @@
-# TraceFS 1.1.3 验证记录
+# TraceFS 1.1.3beta 验证记录
 
-Windows 11 x64，Python 3.12，NVIDIA GeForce RTX 5080 Laptop GPU。应用程序的 SHA-256 与自检输出见[原始记录](../performance/self-test-1.1.3.json)。
+Windows 11 x64，Python 3.12，NVIDIA GeForce RTX 5080 Laptop GPU。应用程序的 SHA-256 与自检输出见[原始记录](../performance/self-test-1.1.3beta.json)。
 
 | 检查 | 结果 |
 | --- | --- |

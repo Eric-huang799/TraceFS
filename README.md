@@ -2,7 +2,7 @@
 
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
-[下载 Windows x64 便携版 v1.1.3](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.3/TraceFS-1.1.3-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.3) · [接入第三方 Agent](docs/agent.md)
+[下载 Windows x64 便携版 v1.1.3beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.3beta/TraceFS-1.1.3beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.3beta) · [接入第三方 Agent](docs/agent.md)
 
 ![TraceFS 主窗口，左侧切换全磁盘和归档库，顶部可打开视觉搜图](docs/images/home.png)
 
