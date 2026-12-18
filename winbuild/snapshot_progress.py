@@ -24,6 +24,22 @@ _SWP_NOSIZE = 0x0001
 _SWP_NOZORDER = 0x0004
 _SWP_NOACTIVATE = 0x0010
 _SWP_FRAMECHANGED = 0x0020
+_SWP_SHOWWINDOW = 0x0040
+_HWND_TOPMOST = -1
+
+
+def _set_topmost(hwnd):
+    try:
+        user32 = ctypes.windll.user32
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.SetWindowPos.restype = wintypes.BOOL
+        return bool(user32.SetWindowPos(
+            hwnd, ctypes.c_void_p(_HWND_TOPMOST), 0, 0, 0, 0,
+            _SWP_NOMOVE | _SWP_NOSIZE | _SWP_SHOWWINDOW))
+    except Exception:
+        return False
 _MB_OK = 0x00000000
 _MB_ICONERROR = 0x00000010
 _MB_ICONWARNING = 0x00000030
@@ -108,6 +124,28 @@ def _exit_code(exc):
     return 2 if BUSY in str(exc) else 1
 
 
+class _HiddenOwner:
+    """A hidden tool window used as owner so dialogs never create taskbar buttons."""
+
+    def __init__(self):
+        self.hwnd = None
+        try:
+            user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
+            user32.CreateWindowExW.restype = wintypes.HWND
+            user32.CreateWindowExW.argtypes = [
+                wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                wintypes.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                ctypes.c_int, wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE,
+                ctypes.c_void_p]
+            module = kernel32.GetModuleHandleW(None)
+            self.hwnd = user32.CreateWindowExW(
+                _WS_EX_TOOLWINDOW, "STATIC", "", 0x80000000,
+                0, 0, 0, 0, None, None, module, None)
+        except Exception:
+            self.hwnd = None
+
+
 class _TaskbarHider:
     """Remove the taskbar button for every visible window of this process."""
 
@@ -173,9 +211,9 @@ class _TaskbarHider:
             time.sleep(0.25)
 
 
-def _messagebox(text, flags=_MB_OK | _MB_ICONINFORMATION):
+def _messagebox(text, flags=_MB_OK | _MB_ICONINFORMATION, owner=None):
     try:
-        ctypes.windll.user32.MessageBoxW(0, text, "TraceFS 快照",
+        ctypes.windll.user32.MessageBoxW(owner or 0, text, "TraceFS 快照",
                                          flags | _MB_TOPMOST)
     except Exception:
         pass
@@ -195,6 +233,7 @@ class ProgressWindow:
         self.started = False
         self.ptr = None
         self.methods = {}
+        self.owner = _HiddenOwner()
         self._taskbar_hider = _TaskbarHider()
         self._taskbar_hider.start()
         self._init_com()
@@ -226,7 +265,7 @@ class ProgressWindow:
                 "line": method(10, c_long, c_ulong, c_wchar_p, wintypes.BOOL, c_wchar_p),
                 "cancel_msg": method(11, c_long, c_wchar_p, c_void_p),
             }
-            if self.methods["start"](ptr, None, None, 0, None) != 0:
+            if self.methods["start"](ptr, self.owner.hwnd, None, 0, None) != 0:
                 self.ptr = None
                 return
             self.started = True
@@ -235,6 +274,10 @@ class ProgressWindow:
             self.methods["line"](ptr, 2, "正在准备…", True, None)
             self.methods["cancel_msg"](ptr, "正在取消，请稍候…", None)
             self.methods["progress"](ptr, 0, 0)
+            hwnd = ctypes.windll.user32.FindWindowW(None, "TraceFS 快照")
+            if hwnd:
+                _set_topmost(hwnd)
+                ctypes.windll.user32.SetForegroundWindow(hwnd)
         except Exception:
             self.ptr = None
             self.started = False
@@ -247,6 +290,14 @@ class ProgressWindow:
             self.methods["progress"](self.ptr, max(0, int(done)), max(0, int(total)))
         except Exception:
             pass
+
+    def _raise_progress(self):
+        hwnd = ctypes.windll.user32.FindWindowW(None, "TraceFS 快照")
+        if not hwnd:
+            return False
+        _set_topmost(hwnd)
+        ctypes.windll.user32.SetForegroundWindow(hwnd)
+        return True
 
     def _pump(self):
         user32 = ctypes.windll.user32
@@ -284,6 +335,7 @@ class ProgressWindow:
         last_update = 0.0
         while True:
             self._pump()
+            self._raise_progress()
             while not self.queue.empty():
                 kind, value, done, total = self.queue.get_nowait()
                 if kind == "progress":
@@ -309,10 +361,12 @@ class ProgressWindow:
             text = _error_text(self.error)
             _log(f"error={text}")
             _messagebox(text, _MB_OK | (_MB_ICONWARNING if isinstance(
-                self.error, OperationCancelled) else _MB_ICONERROR))
+                self.error, OperationCancelled) else _MB_ICONERROR),
+                owner=self.owner.hwnd)
             return self.exit_code
         detail = _result_detail(self.result)
         _log(f"snapshot={self.result.get('label')} files={self.result.get('files')} "
              f"skipped={self.result.get('skipped')} objects={self.result.get('objects')}")
-        _messagebox(f"快照已建立：{self.result['label']}\n\n{detail}")
+        _messagebox(f"快照已建立：{self.result['label']}\n\n{detail}",
+                    owner=self.owner.hwnd)
         return 0
