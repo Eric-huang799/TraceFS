@@ -7,7 +7,7 @@ import sys
 import tempfile
 import zipfile
 
-CORE_SHA = "cc36816d556b1b7d7ed9e9276024435d79ab80c1125da12b346119542658e9b7"
+CORE_SHA = "26ec71e80e35e60a2fac1a864ed651ae8cc8f30793ffdc65ad9ce8d6168d678c"
 ZIP_SHA = "a6715273903905d6a1a3fc958fbcff46d6540ff4689bad7d195a8850f2de46cd"
 SKILL = Path(__file__).resolve().parents[1]
 IDENTITY = hashlib.sha256(os.path.normcase(str(SKILL)).encode()).hexdigest()[:24]

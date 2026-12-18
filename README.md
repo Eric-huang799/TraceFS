@@ -2,7 +2,7 @@
 
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
-[下载 Windows x64 便携版 v1.1.3beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.3beta/TraceFS-1.1.3beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.3beta) · [接入第三方 Agent](docs/agent.md)
+[下载 Windows x64 便携版 v1.1.4](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.4/TraceFS-1.1.4-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.4) · [接入第三方 Agent](docs/agent.md)
 
 ![TraceFS 主窗口，左侧切换全磁盘和归档库，顶部可打开视觉搜图](docs/images/home.png)
 
@@ -13,11 +13,13 @@
 | 手里的线索 | 从哪里开始 |
 | --- | --- |
 | 文件名、后缀、路径或日期 | 在「全磁盘」输入 `ext:webp`，也可组合关键词，例如 `report ext:png` |
-
-不想打开主程序时，可在 `TraceFS.exe` 同目录运行 `TraceFS-Snapshot.exe --register`，之后在资源管理器右键文件夹选择「用 TraceFS 建立快照」。它只负责建立本地快照；同目录需保留 `TraceFS-Snapshot-Worker.exe`。说明与卸载方法见[右键快照](docs/context-snapshot.md)。
 | 画面描述、相近的图片 | 打开「视觉搜图」，输入描述或选择参考图，两者可以组合 |
 | MATLAB 脚本或实验关键词 | 用「按线索找图」查看脚本提及的输出图片 |
 | 改名后的原文件或 SHA-256 | 在归档库拖入副本或粘贴摘要，查看相同内容的历史版本和关联运行 |
+
+## 右键快照
+
+不想打开主程序时，可在 `TraceFS.exe` 同目录运行 `TraceFS-Snapshot.exe --register`，之后在资源管理器右键文件夹选择「用 TraceFS 建立快照」。右键入口是 C# 原生前端，显示 Windows 复制文件时的原生进度对话框和结果提示；快照核心由同目录的隐藏进程 `TraceFS-Snapshot-Worker.exe` 完成。不打开主窗口、不显示终端、不在任务栏显示按钮；完成后确认提示即可退出。说明与卸载方法见[右键快照](docs/context-snapshot.md)。
 
 ## 全磁盘搜索
 

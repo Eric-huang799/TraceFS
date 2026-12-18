@@ -1,0 +1,92 @@
+{
+  "version": "1.1.4",
+  "sha256": {
+    "TraceFS-Agent.exe": "04D63CDE6784F3B4D21BEA6388286FFF1DD797C209F86C4646DB432677510484",
+    "TraceFS.exe": "974789C412D2C3DF26D184EC0FD3D78F606B90D60CA492578C1BBE47B424EDB7",
+    "TraceFS-Snapshot.exe": "9A0EB7E1850C8D6B31589563354CD01E05831DB1CFCD8C434E724EAAF381EB84",
+    "TraceFS-Snapshot-Worker.exe": "A69BAC859B6C09AB21C09C22460420A57F7EC3C92BB388367F4D017F4C52F99D"
+  },
+  "desktop": {
+    "ok": true,
+    "version": "1.1.4",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": false,
+    "visual": null,
+    "mcp": true
+  },
+  "ai_visual": {
+    "ok": true,
+    "version": "1.1.4",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": true,
+    "visual": {
+      "first": "curve.jpg",
+      "filtered": "curve.WEBP",
+      "reference": "curve.jpg",
+      "mixed": "curve.WEBP",
+      "info": {
+        "completed": 1797564048,
+        "total": 4,
+        "unique": 4
+      },
+      "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "load_ms": 16901,
+      "reference_stage": "index",
+      "text_ms": 4629,
+      "additional_vision_ms": 582,
+      "after_close": "text",
+      "active_mib": 3477.3,
+      "kept_mib": 2697.4,
+      "released": true
+    },
+    "mcp": true,
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    }
+  },
+  "mcp": {
+    "visual": true,
+    "packaged": true,
+    "version": "1.1.4",
+    "tools": [
+      "tracefs_find_files",
+      "tracefs_search_archive",
+      "tracefs_search_images",
+      "tracefs_trace_output"
+    ],
+    "passed": true,
+    "checks": 10
+  },
+  "quick_snapshot": {
+    "taskbar_hidden": true,
+    "frontend": "C# WinForms",
+    "registration": true,
+    "worker_hidden": true,
+    "native_progress": true,
+    "worker_cancel": true,
+    "error_message": true
+  }
+}
