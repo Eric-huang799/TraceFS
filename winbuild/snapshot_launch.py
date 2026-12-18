@@ -141,164 +141,6 @@ def _notify(message):
         pass
 
 
-class ProgressWindow:
-    def __init__(self, source):
-        import tkinter as tk
-        self.tk = tk
-        self.root = tk.Tk()
-        self.root.title("正在建立快照")
-        self.root.geometry("560x320")
-        self.root.resizable(False, False)
-        self.source = Path(source)
-        self.queue = queue.Queue()
-        self.cancel_event = threading.Event()
-        self.worker = None
-        self.result = None
-        self.exit_code = 1
-        self.done = False
-        self.closing = False
-        self.message = tk.Label(self.root, text=f"{self.source.name}\n正在准备…",
-                                wraplength=510, justify="left", font=("Microsoft YaHei UI", 11))
-        self.message.pack(padx=20, pady=(22, 10), anchor="w")
-        self.detail = tk.Label(self.root, text="", wraplength=510, justify="left",
-                               fg="#555", font=("Microsoft YaHei UI", 9))
-        self.detail.pack(padx=20, pady=(0, 12), anchor="w")
-        buttons = tk.Frame(self.root)
-        buttons.pack(padx=20, pady=(4, 18), anchor="e")
-        self.open_button = tk.Button(buttons, text="在 TraceFS 中打开", state="disabled",
-                                     command=self.open_main)
-        self.retry_button = tk.Button(buttons, text="重试", state="disabled", command=self.retry)
-        self.cancel_button = tk.Button(buttons, text="取消", command=self.cancel)
-        self.close_button = tk.Button(buttons, text="关闭", command=self.close)
-        for button in (self.open_button, self.retry_button, self.cancel_button, self.close_button):
-            button.pack(side="left", padx=(0, 6))
-        self.root.protocol("WM_DELETE_WINDOW", self.close)
-        self.start()
-
-    def start(self):
-        if self.worker is not None and self.worker.is_alive():
-            return
-        self.cancel_event = threading.Event()
-        self.done = False
-        self.closing = False
-        self.result = None
-        self.exit_code = 1
-        self.message.config(text=f"{self.source.name}\n正在准备…")
-        self.detail.config(text="")
-        self.open_button.config(state="disabled")
-        self.retry_button.config(state="disabled")
-        self.cancel_button.config(state="normal")
-        self.close_button.config(state="normal")
-        self.worker = threading.Thread(target=self._work, daemon=True,
-                                       name="tracefs-context-snapshot")
-        self.worker.start()
-        self.root.after(80, self.poll)
-
-    def _work(self):
-        def progress(stage, message, done=0, total=0):
-            self.queue.put(("progress", message))
-        try:
-            result = create_snapshot(self.source, best_effort=True, progress=progress,
-                                     cancel=self.cancel_event)
-        except OperationCancelled as exc:
-            self.queue.put(("error", exc))
-        except Exception as exc:  # keep the window and the log diagnostic
-            self.queue.put(("error", exc))
-        else:
-            self.queue.put(("success", result))
-
-    def poll(self):
-        while not self.queue.empty():
-            kind, value = self.queue.get_nowait()
-            if kind == "progress":
-                self.message.config(text=f"{self.source.name}\n{value}")
-            elif kind == "success":
-                self.result = value
-                self.done = True
-                self.exit_code = 0
-                self.message.config(text=_result_text(value))
-                self.detail.config(text="即将自动关闭")
-                self.cancel_button.config(state="disabled")
-                self.retry_button.config(state="disabled")
-                self.open_button.config(state="normal")
-                self.close_button.config(state="normal")
-                if self.closing:
-                    self.root.after(30, self.close)
-                else:
-                    self.root.after(AUTO_CLOSE_MS, self.close)
-                _log(f"snapshot={value.get('label')} files={value.get('files')} "
-                     f"skipped={value.get('skipped')} objects={value.get('objects')}",
-                     str(value.get("source", self.source)))
-            elif kind == "error":
-                self.done = True
-                self.exit_code = _exit_code(value)
-                if isinstance(value, OperationCancelled):
-                    self.exit_code = 3
-                    self.message.config(text="已取消")
-                    self.detail.config(text="已取消，本次写入的对象已清理。")
-                    self.cancel_button.config(state="disabled")
-                    self.open_button.config(state="disabled")
-                    self.retry_button.config(state="normal")
-                else:
-                    self.message.config(text="建立快照失败")
-                    self.detail.config(text=_error_text(value))
-                    self.retry_button.config(state="normal")
-                    self.cancel_button.config(state="disabled")
-                    self.open_button.config(state="disabled")
-                _log(f"error={_error_text(value)}", str(self.source))
-                if self.closing:
-                    self.root.after(30, self.close)
-        if not self.done and self.closing:
-            self.root.after(80, self.poll)
-        elif not self.done:
-            self.root.after(80, self.poll)
-
-    def cancel(self):
-        if self.done:
-            return
-        self.cancel_event.set()
-        self.cancel_button.config(state="disabled")
-        self.message.config(text=f"{self.source.name}\n正在取消…")
-
-    def retry(self):
-        if not self.done:
-            return
-        self.start()
-
-    def open_main(self):
-        if not self.result:
-            return
-        main = _main_exe()
-        if not main.is_file():
-            self.detail.config(text="找不到 TraceFS.exe，请确认它和本程序在同一目录。")
-            return
-        try:
-            subprocess.Popen([str(main), "--repo", str(self.result.get("repo", ""))])
-        except OSError as exc:
-            self.detail.config(text=f"无法打开 TraceFS：{exc}")
-            return
-        self.close()
-
-    def close(self):
-        if self.worker is not None and self.worker.is_alive() and not self.done:
-            self.closing = True
-            self.cancel_event.set()
-            self.cancel_button.config(state="disabled")
-            if self.root.winfo_exists():
-                self.message.config(text=f"{self.source.name}\n正在取消…")
-                self.root.after(80, self.poll)
-            return
-        self.closing = False
-        try:
-            self.root.destroy()
-        except Exception:
-            pass
-
-    def run(self):
-        self.root.mainloop()
-        return self.exit_code
-
-
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     quiet = "--quiet" in argv
@@ -329,6 +171,12 @@ def main(argv=None):
         _notify(f"无法显示快照进度窗：{exc}")
         return 1
     return root.run()
+
+
+try:
+    from winbuild.snapshot_window import ProgressWindow
+except ImportError:
+    from snapshot_window import ProgressWindow
 
 
 if __name__ == "__main__":
