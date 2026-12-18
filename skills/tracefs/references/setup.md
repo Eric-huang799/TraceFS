@@ -39,7 +39,7 @@ python -I -S -B -X utf8 $tool status
 
 当用户仅授权了图库或归档时，去掉 `--folder $folder`，改传相应参数。所有选定范围在一次 `setup` 中给出。已有范围相同可重复执行。更换授权需要用户明确确认全部新范围后加 `--replace`，未列出的旧范围将取消。
 
-- 省略 `--core` 时自动复用本安装的已校验核心，或检查仓库及桌面 `TraceFS` 源码。独立便携版用户若缺源码，由 Agent 从 [官方 v1.1.3 源码包](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.3/TraceFS-1.1.3-source.zip) 取回 ZIP，将其绝对路径作为 `--core`。脚本会校验源码包和核心内容，只缓存 Python 代码与模型配置。校验失败就停止，不跳过检查。
+- 省略 `--core` 时自动复用本安装的已校验核心，或检查仓库及桌面 `TraceFS` 源码。独立便携版用户若缺源码，由 Agent 从 [官方 v1.1.3beta 源码包](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.3beta/TraceFS-1.1.3beta-source.zip) 取回 ZIP，将其绝对路径作为 `--core`。脚本会校验源码包和核心内容，只缓存 Python 代码与模型配置。校验失败就停止，不跳过检查。
 - `images` 使用桌面版已有的视觉索引和本机推理环境。需要时在 `setup` 增加 `--models` 指向含 `Qwen3-VL-Embedding-2B` 的目录，可用 `TRACEFS_VISUAL_PYTHON` 指向已安装视觉依赖的解释器。若没有相应模型或索引，告知用户[准备步骤](https://github.com/Eric-huang799/TraceFS/blob/main/docs/local-ai.md)，仅继续已获授权且可用的功能。首次图像查询应留出模型加载时间。
 
 ## 4. 验证并交付
