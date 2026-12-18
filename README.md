@@ -4,11 +4,16 @@
 
 [![当前权威版本](https://img.shields.io/badge/current-v1.1.5beta-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
 [![测试](https://img.shields.io/badge/tests-207%20passing-2ea043)](docs/verification.md)
+[![CI](https://github.com/Eric-huang799/TraceFS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Eric-huang799/TraceFS/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Eric-huang799/TraceFS/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Eric-huang799/TraceFS/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Eric-huang799/TraceFS/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Eric-huang799/TraceFS)
+[![Release](https://img.shields.io/github/v/release/Eric-huang799/TraceFS?include_prereleases&label=release)](https://github.com/Eric-huang799/TraceFS/releases)
 [![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](docs/cli.md)
 [![Rust](https://img.shields.io/badge/Rust-disk%20index-000000?logo=rust&logoColor=white)](disk-rs/README.md)
 [![MCP](https://img.shields.io/badge/MCP-stdio-blueviolet)](docs/agent.md)
 [![本地模型](https://img.shields.io/badge/AI-local%20%C2%B7%20offline-2ea043)](docs/local-ai.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **当前权威版本：v1.1.5beta**（`v1.1.4` 保留为回退版本）。[下载 Windows x64 便携版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.5beta/TraceFS-1.1.5beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [接入第三方 Agent](docs/agent.md)
 
