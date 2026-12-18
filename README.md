@@ -108,6 +108,10 @@
 | Agent / MCP | 4 个查询工具 10 项检查通过；开启快照授权后 5 个工具 10 项检查通过 |
 | 右键快照 | C# 原生进度、隐藏 Worker、JSON 协议、取消、错误、注册卸载通过 |
 | 发布校验 | 4 个 EXE 的版本与 SHA-256 已核对，便携包和源码包均生成校验值 |
+| GitHub Actions CI | Windows runner 上 207 项测试通过（`.github/workflows/ci.yml`） |
+| CodeQL | Python 静态分析工作流已运行并通过（`.github/workflows/codeql.yml`） |
+| OpenSSF Scorecard | 每周安全评分工作流已运行并发布结果（`.github/workflows/scorecard.yml`） |
+| 许可证 | MIT（见 `LICENSE`） |
 
 [下载与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [验证记录](docs/verification.md) · [性能实测](docs/performance.md)
 
