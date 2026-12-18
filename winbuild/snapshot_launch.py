@@ -12,7 +12,7 @@ from tracefs.maintenance import BUSY
 from tracefs.ops import OperationCancelled
 from tracefs.snapshot_service import create_snapshot
 
-AUTO_CLOSE_MS = 5000
+AUTO_CLOSE_MS = 1500
 LOG_NAME = "context-snapshot.log"
 
 
@@ -217,7 +217,7 @@ class ProgressWindow:
                 self.done = True
                 self.exit_code = 0
                 self.message.config(text=_result_text(value))
-                self.detail.config(text="5 秒后自动关闭")
+                self.detail.config(text="即将自动关闭")
                 self.cancel_button.config(state="disabled")
                 self.retry_button.config(state="disabled")
                 self.open_button.config(state="normal")
