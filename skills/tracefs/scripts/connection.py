@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 
 CORE_SHA = "7ee724783e22bb384211f0ee8ed08a6b6d89ee65325ea45c21ece2cf00bdfb6e"
-ZIP_SHA = "e07def85b842833f07869d98751dfe4bcea6b0271618cd26fb3674cebcda8b21"
+ZIP_SHA = "e588cb1f3bcbbb2eb1d7402595f25d3db77be1434c41ed7998cde2450feb74ed"
 SKILL = Path(__file__).resolve().parents[1]
 IDENTITY = hashlib.sha256(os.path.normcase(str(SKILL)).encode()).hexdigest()[:24]
 HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "TraceFS"
