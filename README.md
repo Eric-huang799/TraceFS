@@ -3,7 +3,7 @@
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
 [![当前权威版本](https://img.shields.io/badge/current-v1.1.5beta-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
-[![测试](https://img.shields.io/badge/tests-207%20passing-2ea043)](docs/verification.md)
+[![测试](https://img.shields.io/badge/tests-216%20passing-2ea043)](docs/verification.md)
 [![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](docs/cli.md)
 [![Rust](https://img.shields.io/badge/Rust-disk%20index-000000?logo=rust&logoColor=white)](disk-rs/README.md)
@@ -106,6 +106,8 @@ flowchart TB
 
 「查找生成脚本」只查看**已记录的成功运行**；如果多次运行生成了相同内容，可以逐条核对脚本和输入。相似画面只提供候选，同一份内容也可能来自多次运行。
 
+成功运行记录还会构成一条按内容摘要连接的数据血缘图。`python -m tracefs lineage <文件或 SHA-256>` 可以跨多级运行追溯上游的脚本、输入和配置，或查看修改某份数据后受影响的输出；`--direction` 选择上下游，`--depth` 限制层数，`--compare` 比较两份内容的上游血缘，`--mermaid` 输出可粘贴到文档里的 Mermaid 流程图。血缘只来自成功运行中明确登记的脚本、输入、配置和输出，普通快照、失败运行以及静态扫描得到的候选依赖都不会产生边；内容按 SHA-256 合并，改名副本共享同一个节点。用法与 Python 接口见[命令行](docs/cli.md)。
+
 对象在快照可见前会先写入临时文件、刷盘并持久化改名，随后才提交 SQLite 清单（`synchronous=FULL`）。断电时正在创建的快照会回滚，已提交快照不会只有半份清单；无引用对象需要执行清理回收，临时对象在下一次创建快照、删除快照或实际执行清理时自动清除。提交顺序、可能留下的垃圾和恢复暂存目录见[一致性、断电与垃圾回收](docs/reliability.md)。
 
 「按描述找图」检索归档快照，和「按线索找图」的可选模型细排共用三份 GGUF 权重；归档搜图用 MiniCPM-V 2.6 + Qwen3-Embedding 0.6B，与视觉搜图的 Qwen3-VL-Embedding-2B 不同。配置见[本地推理说明](docs/local-ai.md)。
@@ -136,13 +138,13 @@ flowchart TB
 
 | 验证项 | 当前结果 |
 | --- | --- |
-| 自动化测试 | 207 项通过（197 核心 + 10 Skill） |
+| 自动化测试 | 216 项通过（206 核心 + 10 Skill） |
 | 桌面自检 | 版本、全盘搜索、后缀过滤、反查恢复、MCP 开关通过 |
 | AI / 视觉自检 | 文字、参考图、组合查询、WebP 筛选、模型加载与释放通过 |
 | Agent / MCP | 4 个查询工具 10 项检查通过；开启快照授权后 5 个工具 10 项检查通过 |
 | 右键快照 | C# 原生进度、隐藏 Worker、JSON 协议、取消、错误、注册卸载通过 |
 | 发布校验 | 4 个 EXE 的版本与 SHA-256 已核对，便携包和源码包均生成校验值 |
-| GitHub Actions CI | Windows runner 上 207 项测试通过（`.github/workflows/ci.yml`） |
+| GitHub Actions CI | Windows runner 上 216 项测试通过（`.github/workflows/ci.yml`） |
 | CodeQL | Python 静态分析工作流已运行并通过（`.github/workflows/codeql.yml`） |
 | OpenSSF Scorecard | 每周安全评分工作流已运行并发布结果（`.github/workflows/scorecard.yml`） |
 | 许可证 | MIT（见 `LICENSE`） |
@@ -153,7 +155,7 @@ flowchart TB
 
 | 路径 | 作用 |
 | --- | --- |
-| `tracefs/` | Python 核心：归档、追溯、快照、视觉和 Agent |
+| `tracefs/` | Python 核心：归档、血缘、追溯、快照、视觉和 Agent |
 | `disk-rs/` | Rust 全磁盘索引引擎 |
 | `web/` | 桌面界面（WebView2） |
 | `winbuild/` | C# 桌面前端、C# 右键快照前端和打包脚本 |
@@ -162,6 +164,6 @@ flowchart TB
 
 ## 源码与构建
 
-归档和追溯核心使用 Python 3.12 标准库。全磁盘搜索由 Rust 子进程完成，桌面窗口使用 C# 和 WebView2。视觉搜图采用 [Qwen3-VL-Embedding](https://github.com/QwenLM/Qwen3-VL-Embedding)。分目录索引参考 [VecDir](https://github.com/alpaim/vecDir)，图文组合搜索参考 [find-image](https://github.com/ceveyne/find-image-docs)。
+归档和追溯核心使用 Python 3.12 标准库，可脱离 Windows 构建树安装：`python -m pip install -e .`（命令行入口 `tracefs`）；需要 Agent 或视觉依赖时再加 `.[agent]` 或 `.[visual]`。全磁盘搜索由 Rust 子进程完成，桌面窗口使用 C# 和 WebView2。视觉搜图采用 [Qwen3-VL-Embedding](https://github.com/QwenLM/Qwen3-VL-Embedding)。分目录索引参考 [VecDir](https://github.com/alpaim/vecDir)，图文组合搜索参考 [find-image](https://github.com/ceveyne/find-image-docs)。
 
 [Python 命令行](docs/cli.md) · [Windows 构建](winbuild/README.md) · [验证记录](docs/verification.md) · [性能实测](docs/performance.md) · [第三方组件](winbuild/THIRD_PARTY.txt)

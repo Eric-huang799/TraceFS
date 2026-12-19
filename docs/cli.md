@@ -45,6 +45,23 @@ python -m tracefs --repo $repo restore V1 --to "$demo\review" --dry-run
 - `trace` 接收文件或完整的 64 个十六进制字符组成的 SHA-256 摘要。它校验对应归档，核对最新快照中的匹配文件，返回历史版本和成功运行的候选。只有文件名时可用 `trace --name loss.png` 列出同名版本。输出的“历史记录”表示来自较早快照。
 - 脚本调用可在子命令前加 `--json`。操作成功返回 0，业务失败返回 1，命令参数格式错误返回 2。零命中属于正常查询。
 
+### 追溯数据血缘
+
+成功运行里登记的脚本、输入、配置和输出构成按内容摘要连接的血缘图。下面的命令从一份输出向上游追溯，或从一份数据向下游查看受影响的输出；查询可以是现有文件，也可以是完整 SHA-256：
+
+```powershell
+python -m tracefs --repo "$repo" lineage "$demo\loss.png" --direction upstream
+python -m tracefs --repo "$repo" lineage "$demo\loss.png" --direction downstream --depth 2
+python -m tracefs --repo "$repo" lineage "$demo\loss.png" --compare "$demo\other.png"
+python -m tracefs --repo "$repo" lineage "$demo\loss.png" --mermaid
+```
+
+- 默认同时查看上下游。上游包括脚本、输入和配置；下游是输出，也就是一旦该内容改变就需要重新生成的实验产物。
+- `--depth` 限制追溯层数：`1` 只看直接依赖，省略时遍历到边界。遍历按内容摘要记忆节点，遇到循环也会终止。
+- 边只来自已经提交的成功运行。普通快照不会自动产生运行记录，失败运行和静态扫描得到的候选依赖也不产生边；内容相同的不同路径、改名副本和不同快照共享同一个节点。
+- `--compare` 比较两个内容各自的上游血缘（含自身），列出共同节点和各自独有的节点；`--mermaid` 在文本结果后追加 Mermaid 流程图源码，可粘贴到 Markdown 文档或 PPT 素材中。
+- Python 接口在 `tracefs.lineage`：`trace_ancestors(db, sha256, depth=None)`、`trace_descendants(...)`、`find_affected_outputs(...)`、`compare_lineage(db, a, b)` 和 `mermaid(graph)`。
+
 ### 搜索表达式
 
 用单引号包住整个 PowerShell 查询表达式。普通词和路径子串按 Unicode 大小写折叠匹配。原始路径区分大小写并完整保留。

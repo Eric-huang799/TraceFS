@@ -81,6 +81,13 @@ def parser():
     t.add_argument("query")
     t.add_argument("--live", action="store_true", help="对已运行的 WSL 发行版重新核对当前文件")
     t.add_argument("--name", action="store_true", help="只按文件名列候选")
+    lin = commands.add_parser("lineage", help="查看成功运行记录构成的数据血缘图")
+    lin.add_argument("query", help="现有文件路径或完整 SHA-256")
+    lin.add_argument("--direction", choices=("upstream", "downstream", "both"), default="both",
+                     help="追溯方向，默认同时查看上下游")
+    lin.add_argument("--depth", type=int, help="限制追溯层数，1 表示只看直接依赖")
+    lin.add_argument("--compare", metavar="QUERY", help="与另一份内容比较上游血缘")
+    lin.add_argument("--mermaid", action="store_true", help="进一步输出 Mermaid 流程图源码")
     r = commands.add_parser("restore", help="恢复到不存在的新目录")
     r.add_argument("label")
     r.add_argument("--to", required=True)
@@ -158,6 +165,19 @@ def execute(args, cancel=None):
                           args.input, args.config, args.output, args.status)
         if args.cmd == "trace":
             return candidates(db, args.query) if args.name else trace(db, repo, args.query, args.live)
+        if args.cmd == "lineage":
+            from .lineage import compare_lineage, lineage, mermaid, resolve
+            digest = resolve(args.query)
+            if args.depth is not None and args.depth < 1:
+                raise ValueError("血缘深度必须是正整数")
+            if args.compare:
+                if args.mermaid:
+                    raise ValueError("比较模式不能同时输出 Mermaid")
+                return compare_lineage(db, digest, resolve(args.compare), depth=args.depth)
+            data = lineage(db, digest, direction=args.direction, depth=args.depth)
+            if args.mermaid:
+                data["mermaid"] = mermaid(data)
+            return data
         if args.cmd == "restore":
             return restore(db, repo, args.label, args.to, args.dry_run, args.file,
                            cancel=cancel)
@@ -268,6 +288,36 @@ def display(cmd, data):
                 change = run.get("changes", {}).get(f["path"])
                 tip = {"created":"新建","changed":"内容变化","replaced":"同内容替换"}.get(change,"")
                 print(f"    {roles[f['role']]}  {f['path']}  {f['sha256']}  {tip}".rstrip())
+    elif cmd == "lineage":
+        if "common" in data:
+            print(f"血缘比较  {data['a'][:12]}  ↔  {data['b'][:12]}")
+            print(f"共同上游 {len(data['common'])} 项；仅 A {len(data['only_a'])} 项；"
+                  f"仅 B {len(data['only_b'])} 项")
+            for title, items in (("共同", data["common"]), ("仅 A", data["only_a"]),
+                                 ("仅 B", data["only_b"])):
+                for node in items:
+                    print(f"  {title}  {node['name']}  {node['sha256'][:12]}")
+        else:
+            print(f"SHA-256  {data['sha256']}")
+            nodes = data["nodes"]
+            if len(nodes) <= 1:
+                print("尚无匹配的成功运行记录，或该内容不在归档中")
+            else:
+                label = {"upstream": "上游", "downstream": "下游", "both": "上下游"}[data["direction"]]
+                print(f"{label}血缘  {len(nodes) - 1} 个节点，{len(data['edges'])} 条边")
+                for node in nodes:
+                    if node["depth"] == 0:
+                        continue
+                    print(f"  深度 {node['depth']}  {node['name']}  {node['sha256'][:12]}")
+                    for item in node["paths"][:2]:
+                        print(f"    {item['label']}  {item['path']}")
+                if data["edges"]:
+                    print("边：")
+                    for edge in data["edges"]:
+                        print(f"  {edge['run']}  {edge['source_path']} → {edge['target_path']}")
+            if data.get("mermaid"):
+                print()
+                print(data["mermaid"])
     elif cmd == "restore":
         if data["issues"]:
             print("所选内容无法完整恢复，未写入目标目录")
