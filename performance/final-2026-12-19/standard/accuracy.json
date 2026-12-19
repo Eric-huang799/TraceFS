@@ -1,0 +1,338 @@
+[
+  {
+    "case": "unique-0",
+    "group": "unique",
+    "expected": [
+      "unique-0A"
+    ],
+    "name": [
+      "unique-0A"
+    ],
+    "newest": [
+      "unique-0A"
+    ],
+    "trace": [
+      "unique-0A"
+    ]
+  },
+  {
+    "case": "unique-1",
+    "group": "unique",
+    "expected": [
+      "unique-1A"
+    ],
+    "name": [
+      "unique-1A"
+    ],
+    "newest": [
+      "unique-1A"
+    ],
+    "trace": [
+      "unique-1A"
+    ]
+  },
+  {
+    "case": "unique-2",
+    "group": "unique",
+    "expected": [
+      "unique-2A"
+    ],
+    "name": [
+      "unique-2A"
+    ],
+    "newest": [
+      "unique-2A"
+    ],
+    "trace": [
+      "unique-2A"
+    ]
+  },
+  {
+    "case": "unique-3",
+    "group": "unique",
+    "expected": [
+      "unique-3A"
+    ],
+    "name": [
+      "unique-3A"
+    ],
+    "newest": [
+      "unique-3A"
+    ],
+    "trace": [
+      "unique-3A"
+    ]
+  },
+  {
+    "case": "renamed-0",
+    "group": "renamed",
+    "expected": [
+      "renamed-0A"
+    ],
+    "name": [],
+    "newest": [],
+    "trace": [
+      "renamed-0A"
+    ]
+  },
+  {
+    "case": "renamed-1",
+    "group": "renamed",
+    "expected": [
+      "renamed-1A"
+    ],
+    "name": [],
+    "newest": [],
+    "trace": [
+      "renamed-1A"
+    ]
+  },
+  {
+    "case": "renamed-2",
+    "group": "renamed",
+    "expected": [
+      "renamed-2A"
+    ],
+    "name": [],
+    "newest": [],
+    "trace": [
+      "renamed-2A"
+    ]
+  },
+  {
+    "case": "renamed-3",
+    "group": "renamed",
+    "expected": [
+      "renamed-3A"
+    ],
+    "name": [],
+    "newest": [],
+    "trace": [
+      "renamed-3A"
+    ]
+  },
+  {
+    "case": "overwritten-0",
+    "group": "overwritten",
+    "expected": [
+      "overwritten-0A"
+    ],
+    "name": [
+      "overwritten-0A",
+      "overwritten-0B"
+    ],
+    "newest": [
+      "overwritten-0B"
+    ],
+    "trace": [
+      "overwritten-0A"
+    ]
+  },
+  {
+    "case": "overwritten-1",
+    "group": "overwritten",
+    "expected": [
+      "overwritten-1A"
+    ],
+    "name": [
+      "overwritten-1A",
+      "overwritten-1B"
+    ],
+    "newest": [
+      "overwritten-1B"
+    ],
+    "trace": [
+      "overwritten-1A"
+    ]
+  },
+  {
+    "case": "overwritten-2",
+    "group": "overwritten",
+    "expected": [
+      "overwritten-2A"
+    ],
+    "name": [
+      "overwritten-2A",
+      "overwritten-2B"
+    ],
+    "newest": [
+      "overwritten-2B"
+    ],
+    "trace": [
+      "overwritten-2A"
+    ]
+  },
+  {
+    "case": "overwritten-3",
+    "group": "overwritten",
+    "expected": [
+      "overwritten-3A"
+    ],
+    "name": [
+      "overwritten-3A",
+      "overwritten-3B"
+    ],
+    "newest": [
+      "overwritten-3B"
+    ],
+    "trace": [
+      "overwritten-3A"
+    ]
+  },
+  {
+    "case": "duplicate-0",
+    "group": "duplicate",
+    "expected": [
+      "duplicate-0A",
+      "duplicate-0B"
+    ],
+    "name": [
+      "duplicate-0A",
+      "duplicate-0B"
+    ],
+    "newest": [
+      "duplicate-0B"
+    ],
+    "trace": [
+      "duplicate-0A",
+      "duplicate-0B"
+    ]
+  },
+  {
+    "case": "duplicate-1",
+    "group": "duplicate",
+    "expected": [
+      "duplicate-1A",
+      "duplicate-1B"
+    ],
+    "name": [
+      "duplicate-1A",
+      "duplicate-1B"
+    ],
+    "newest": [
+      "duplicate-1B"
+    ],
+    "trace": [
+      "duplicate-1A",
+      "duplicate-1B"
+    ]
+  },
+  {
+    "case": "duplicate-2",
+    "group": "duplicate",
+    "expected": [
+      "duplicate-2A",
+      "duplicate-2B"
+    ],
+    "name": [
+      "duplicate-2A",
+      "duplicate-2B"
+    ],
+    "newest": [
+      "duplicate-2B"
+    ],
+    "trace": [
+      "duplicate-2A",
+      "duplicate-2B"
+    ]
+  },
+  {
+    "case": "duplicate-3",
+    "group": "duplicate",
+    "expected": [
+      "duplicate-3A",
+      "duplicate-3B"
+    ],
+    "name": [
+      "duplicate-3A",
+      "duplicate-3B"
+    ],
+    "newest": [
+      "duplicate-3B"
+    ],
+    "trace": [
+      "duplicate-3A",
+      "duplicate-3B"
+    ]
+  },
+  {
+    "case": "edited-0",
+    "group": "edited",
+    "expected": [],
+    "name": [
+      "edited-0A"
+    ],
+    "newest": [
+      "edited-0A"
+    ],
+    "trace": []
+  },
+  {
+    "case": "edited-1",
+    "group": "edited",
+    "expected": [],
+    "name": [
+      "edited-1A"
+    ],
+    "newest": [
+      "edited-1A"
+    ],
+    "trace": []
+  },
+  {
+    "case": "edited-2",
+    "group": "edited",
+    "expected": [],
+    "name": [
+      "edited-2A"
+    ],
+    "newest": [
+      "edited-2A"
+    ],
+    "trace": []
+  },
+  {
+    "case": "edited-3",
+    "group": "edited",
+    "expected": [],
+    "name": [
+      "edited-3A"
+    ],
+    "newest": [
+      "edited-3A"
+    ],
+    "trace": []
+  },
+  {
+    "case": "unrecorded-0",
+    "group": "unrecorded",
+    "expected": [],
+    "name": [],
+    "newest": [],
+    "trace": []
+  },
+  {
+    "case": "unrecorded-1",
+    "group": "unrecorded",
+    "expected": [],
+    "name": [],
+    "newest": [],
+    "trace": []
+  },
+  {
+    "case": "unrecorded-2",
+    "group": "unrecorded",
+    "expected": [],
+    "name": [],
+    "newest": [],
+    "trace": []
+  },
+  {
+    "case": "unrecorded-3",
+    "group": "unrecorded",
+    "expected": [],
+    "name": [],
+    "newest": [],
+    "trace": []
+  }
+]

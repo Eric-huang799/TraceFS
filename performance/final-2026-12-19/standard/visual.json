@@ -1,0 +1,121 @@
+{
+  "model": "Qwen3-VL-Embedding-2B",
+  "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+  "load_ms": 22288,
+  "peak_cuda_MiB": 4457.13,
+  "batch": 12,
+  "build": {
+    "scanned": 136,
+    "skipped": 0,
+    "inaccessible": 0,
+    "encoded": 136,
+    "reused": 0,
+    "elapsed": 6933.17,
+    "finished": true,
+    "total": 136,
+    "unique": 136,
+    "completed": 1797649766
+  },
+  "images_per_s": 19.62,
+  "repeat": {
+    "scanned": 136,
+    "skipped": 0,
+    "inaccessible": 0,
+    "encoded": 0,
+    "reused": 136,
+    "elapsed": 7.54,
+    "finished": true,
+    "total": 136,
+    "unique": 136,
+    "completed": 1797649767
+  },
+  "top1": 7,
+  "top3": 7,
+  "median_ms": 36.31,
+  "median_with_thumbnails_ms": 102.945,
+  "reference_rank": 1,
+  "reference_ms": 96.74,
+  "webp_only": 34,
+  "queries": [
+    {
+      "question": "白底红色空心三角形",
+      "filename": "44b8c05f9165f7.webp",
+      "old_time_rank": 136,
+      "rank": 1,
+      "ms": 51.53,
+      "query_ms": 49.3,
+      "rank_ms": 1.96,
+      "with_thumbnails_ms": 122.92
+    },
+    {
+      "question": "深蓝色背景一颗黄色五角星",
+      "filename": "99b1c779fae928.png",
+      "old_time_rank": 135,
+      "rank": 1,
+      "ms": 37.58,
+      "query_ms": 37.32,
+      "rank_ms": 0.19,
+      "with_thumbnails_ms": 104.13
+    },
+    {
+      "question": "绿色柱状图，从左到右越来越高",
+      "filename": "abda9d6dd6e14b.jpg",
+      "old_time_rank": 134,
+      "rank": 5,
+      "ms": 35.31,
+      "query_ms": 35.02,
+      "rank_ms": 0.21,
+      "with_thumbnails_ms": 99.46
+    },
+    {
+      "question": "蓝色折线一路下降，中间小幅反弹",
+      "filename": "76f30506b6e5c1.png",
+      "old_time_rank": 133,
+      "rank": 1,
+      "ms": 37.06,
+      "query_ms": 36.79,
+      "rank_ms": 0.2,
+      "with_thumbnails_ms": 105.79
+    },
+    {
+      "question": "橙色和紫色组成的饼图",
+      "filename": "7c64188a4300f4.webp",
+      "old_time_rank": 132,
+      "rank": 1,
+      "ms": 36.11,
+      "query_ms": 35.83,
+      "rank_ms": 0.2,
+      "with_thumbnails_ms": 103.52
+    },
+    {
+      "question": "黑白相间的棋盘格",
+      "filename": "e55128ac0d11fd.png",
+      "old_time_rank": 131,
+      "rank": 1,
+      "ms": 35.63,
+      "query_ms": 35.32,
+      "rank_ms": 0.22,
+      "with_thumbnails_ms": 102.07
+    },
+    {
+      "question": "白色背景上的红色十字",
+      "filename": "def1594185cb00.jpg",
+      "old_time_rank": 130,
+      "rank": 1,
+      "ms": 35.32,
+      "query_ms": 35.04,
+      "rank_ms": 0.21,
+      "with_thumbnails_ms": 100.53
+    },
+    {
+      "question": "一个绿色的圆环，白色背景",
+      "filename": "2b6e0dc127132e.png",
+      "old_time_rank": 129,
+      "rank": 1,
+      "ms": 36.51,
+      "query_ms": 36.24,
+      "rank_ms": 0.2,
+      "with_thumbnails_ms": 102.37
+    }
+  ]
+}

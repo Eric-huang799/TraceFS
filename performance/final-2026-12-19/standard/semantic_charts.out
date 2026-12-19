@@ -1,0 +1,9 @@
+Index {'versions': 16, 'unique': 8, 'ready': 8, 'encoded': 8, 'skipped': 0, 'failed': 0, 'errors': [], 'remaining': 0, 'model': 'MiniCPM-V 2.6 + Qwen3-Embedding 0.6B'} seconds 30.244427700003143 reuse {'versions': 16, 'unique': 8, 'ready': 8, 'encoded': 0, 'skipped': 0, 'failed': 0, 'errors': [], 'remaining': 0, 'model': 'MiniCPM-V 2.6 + Qwen3-Embedding 0.6B'}
+绿色的折线总体下降，中间有波动 1 -> 1 18.3
+红色折线持续向上增长 1 -> 2 14.1
+蓝色柱状图 1 -> 1 13.0
+彩色饼图 1 -> 1 14.3
+紫色散点图 1 -> 1 14.2
+橙色的波浪形曲线 1 -> 1 14.0
+红蓝相间的热力图 1 -> 1 14.3
+黑色的水平直线 1 -> 1 14.5

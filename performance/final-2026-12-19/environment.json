@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-19",
+  "software": {
+    "name": "TraceFS",
+    "version": "1.1.5beta",
+    "core_commit": "f520f36146eaed4d804b973701a9b7a1065ccb36",
+    "branch": "main",
+    "note": "The Python core under test is commit f520f36. The benchmark/stress harness files were added after that commit and do not change the measured core algorithms."
+  },
+  "os": "Microsoft Windows 11 家庭版 中文版 (Windows-11-10.0.26300-SP0)",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "cores": 24,
+  "logical": 24,
+  "ram_bytes": 33752997888,
+  "python": "3.12.7",
+  "sqlite": "3.45.3",
+  "numpy": "2.4.6",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "4.57.6",
+  "pillow": "11.3.0",
+  "psutil": "7.2.2",
+  "matplotlib": "3.11.2",
+  "gpu": "NVIDIA GeForce RTX 5080 Laptop GPU",
+  "gpu_driver": "616.56",
+  "gpu_memory_mib": 16303,
+  "gpu_max_power_limit_w": 175.0,
+  "wsl": "Ubuntu-24.04",
+  "linux_python": "3.12.3",
+  "power": {
+    "locked_before_final_rerun": true,
+    "note": "用户在本轮最终重跑前锁定功耗；Windows 活动电源方案为“平衡”，电池 100%（交流）；nvidia-smi 报告的 power.limit 为 N/A、power.max_limit 为 175 W，未暴露具体锁值。",
+    "windows_plan": "平衡 (Balanced)",
+    "battery": "100%",
+    "nvidia_power_limit": "N/A (max 175 W)"
+  },
+  "data_policy": "The final report uses standard/ and stress/ runs performed after the power lock. Pre-lock exploratory data was discarded and is not used in any final table."
+}

@@ -1,0 +1,12 @@
+{
+  "started": "2026-12-19T02:58:03.309397+00:00",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "logical": 24,
+  "os": "Windows-11-10.0.26300-SP0",
+  "sqlite": "3.45.3",
+  "python": "3.12.7",
+  "physical": 24,
+  "ram_bytes": 33752997888,
+  "complete": true,
+  "peak_bytes": 36265984
+}

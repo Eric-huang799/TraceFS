@@ -1,0 +1,115 @@
+{
+  "started": "2026-12-19T03:13:47.781706+00:00",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "logical": 24,
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.7",
+  "sqlite": "3.45.3",
+  "ram_bytes": 33752997888,
+  "physical": 24,
+  "cases": [
+    {
+      "vectors": 10000,
+      "width": 2048,
+      "build_ms": 720.893,
+      "build_peak_rss": 62300160,
+      "sqlite_mib": 46.348,
+      "matrix_mib": 78.125,
+      "first_read_ms": 156.28,
+      "warm_ms": [
+        2.691,
+        2.692,
+        3.267,
+        2.629,
+        2.651,
+        2.376,
+        2.459
+      ],
+      "median_warm_ms": 2.651,
+      "p95_warm_ms": 3.267
+    },
+    {
+      "vectors": 100000,
+      "width": 2048,
+      "build_ms": 10171.073,
+      "build_peak_rss": 153989120,
+      "sqlite_mib": 464.023,
+      "matrix_mib": 781.25,
+      "first_read_ms": 1532.08,
+      "warm_ms": [
+        50.124,
+        48.186,
+        48.247,
+        47.889,
+        49.986,
+        49.14,
+        48.146
+      ],
+      "median_warm_ms": 48.247,
+      "p95_warm_ms": 50.124
+    },
+    {
+      "vectors": 300000,
+      "width": 2048,
+      "build_ms": 29527.935,
+      "build_peak_rss": 1014972416,
+      "sqlite_mib": 1392.922,
+      "matrix_mib": 2343.75,
+      "first_read_ms": 5145.33,
+      "warm_ms": [
+        177.891,
+        176.173,
+        176.697,
+        179.206,
+        177.461,
+        177.667,
+        181.09
+      ],
+      "median_warm_ms": 177.667,
+      "p95_warm_ms": 181.09
+    },
+    {
+      "vectors": 500000,
+      "width": 2048,
+      "build_ms": 56266.066,
+      "build_peak_rss": 2651340800,
+      "sqlite_mib": 2321.859,
+      "matrix_mib": 3906.25,
+      "first_read_ms": 20766.16,
+      "warm_ms": [
+        390.031,
+        381.443,
+        372.544,
+        350.973,
+        327.48,
+        332.669,
+        328.935
+      ],
+      "median_warm_ms": 350.973,
+      "p95_warm_ms": 390.031
+    },
+    {
+      "vectors": 1000000,
+      "width": 2048,
+      "build_ms": 175481.039,
+      "build_peak_rss": 75784192,
+      "sqlite_mib": 4645.055,
+      "matrix_mib": 7812.5,
+      "first_read_ms": 59891.26,
+      "warm_ms": [
+        849.805,
+        794.83,
+        789.159,
+        785.066,
+        837.205,
+        793.246,
+        779.024
+      ],
+      "median_warm_ms": 793.246,
+      "p95_warm_ms": 849.805
+    }
+  ],
+  "complete": true,
+  "finished": "2026-12-19T03:15:56.891269+00:00",
+  "note": "The 1M case was rerun alone in a fresh process because the 500k process still held memory and the first pass skipped it; see environment.json."
+}

@@ -1,0 +1,2 @@
+power.limit [W], power.max_limit [W], power.draw [W]
+[N/A], 175.00 W, 4.78 W

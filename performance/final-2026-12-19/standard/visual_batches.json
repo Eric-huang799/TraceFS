@@ -1,0 +1,37 @@
+{
+  "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+  "images": 48,
+  "size": [
+    1600,
+    1056
+  ],
+  "results": [
+    {
+      "batch": 6,
+      "elapsed_ms": 3453.3,
+      "commits": 9,
+      "images_per_s": 13.9,
+      "with_thumbnails_ms": 199.85,
+      "query_ms": 38.21,
+      "peak_cuda_mib": 4373.7
+    },
+    {
+      "batch": 12,
+      "elapsed_ms": 3192.26,
+      "commits": 5,
+      "images_per_s": 15.04,
+      "with_thumbnails_ms": 160.91,
+      "query_ms": 35.13,
+      "peak_cuda_mib": 4679.51
+    },
+    {
+      "batch": 24,
+      "elapsed_ms": 3080.2,
+      "commits": 3,
+      "images_per_s": 15.58,
+      "with_thumbnails_ms": 173.21,
+      "query_ms": 38.49,
+      "peak_cuda_mib": 5289.57
+    }
+  ]
+}

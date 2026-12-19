@@ -1,0 +1,9 @@
+Index {'versions': 16, 'unique': 8, 'ready': 8, 'encoded': 8, 'skipped': 0, 'failed': 0, 'errors': [], 'remaining': 0, 'model': 'MiniCPM-V 2.6 + Qwen3-Embedding 0.6B'} seconds 20.52976059995126 reuse {'versions': 16, 'unique': 8, 'ready': 8, 'encoded': 0, 'skipped': 0, 'failed': 0, 'errors': [], 'remaining': 0, 'model': 'MiniCPM-V 2.6 + Qwen3-Embedding 0.6B'}
+蓝色曲线先下降再上升，像一个 V 3 -> 2 21.6
+蓝色线条先升后降，像一座山 4 -> 3 15.0
+蓝色的水平线，数值从头到尾不变 1 -> 1 15.3
+蓝色折线逐步升高，像楼梯 1 -> 1 15.7
+红色线条一开始迅速下降，接着变平 2 -> 1 15.7
+红色曲线越升越快，最后陡然冲高 2 -> 2 15.5
+只有中间一个红色尖峰，其他位置接近零 1 -> 1 15.1
+红色的锯齿，反复上下震荡 2 -> 2 15.5

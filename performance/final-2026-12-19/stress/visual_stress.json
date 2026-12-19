@@ -1,0 +1,209 @@
+{
+  "started": "2026-12-19T03:12:53.393303+00:00",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "logical": 24,
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.7",
+  "sqlite": "3.45.3",
+  "ram_bytes": 33752997888,
+  "physical": 24,
+  "model": "Qwen3-VL-Embedding-2B",
+  "model_root": "C:\\Users\\lenovo\\Desktop\\TraceFS\\models\\Qwen3-VL-Embedding-2B",
+  "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+  "dtype": "torch.bfloat16",
+  "load_ms": 14921,
+  "automatic_profile": {
+    "mode": "auto",
+    "device": "cuda",
+    "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+    "precision": "bf16",
+    "batch": 24,
+    "budget": 256,
+    "threads": 6,
+    "total_mib": 16275.4,
+    "free_mib": 11003.0
+  },
+  "image_count": 1024,
+  "image_sizes": [
+    [
+      480,
+      352
+    ]
+  ],
+  "formats": [
+    ".jpg",
+    ".png",
+    ".webp"
+  ],
+  "build": {
+    "scanned": 1024,
+    "skipped": 0,
+    "inaccessible": 0,
+    "encoded": 1024,
+    "reused": 0,
+    "elapsed": 41825.4,
+    "finished": true,
+    "total": 1024,
+    "unique": 1024,
+    "completed": 1797650015,
+    "wall_ms": 41825.74,
+    "peak_rss": 2650075136,
+    "images_per_s": 24.483,
+    "peak_cuda_mib": 4843.68,
+    "profile": {
+      "mode": "auto",
+      "device": "cuda",
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "precision": "bf16",
+      "batch": 24,
+      "budget": 256,
+      "threads": 6,
+      "total_mib": 16275.4,
+      "free_mib": 11003.0
+    }
+  },
+  "repeat": {
+    "scanned": 1024,
+    "skipped": 0,
+    "inaccessible": 0,
+    "encoded": 0,
+    "reused": 1024,
+    "elapsed": 35.8,
+    "finished": true,
+    "total": 1024,
+    "unique": 1024,
+    "completed": 1797650015,
+    "wall_ms": 35.89,
+    "peak_rss": 2649116672
+  },
+  "queries": {
+    "queries": [
+      {
+        "question": "白底红色空心三角形",
+        "target": "44b8c05f9165f7.webp",
+        "rank": 1,
+        "ms": 67.72,
+        "query_ms": 48.71,
+        "rank_ms": 17.54,
+        "with_thumbnails_ms": 144.13
+      },
+      {
+        "question": "深蓝色背景一颗黄色五角星",
+        "target": "99b1c779fae928.png",
+        "rank": 1,
+        "ms": 39.36,
+        "query_ms": 38.59,
+        "rank_ms": 0.63,
+        "with_thumbnails_ms": 104.52
+      },
+      {
+        "question": "绿色柱状图，从左到右越来越高",
+        "target": "abda9d6dd6e14b.jpg",
+        "rank": 35,
+        "ms": 38.81,
+        "query_ms": 38.07,
+        "rank_ms": 0.61,
+        "with_thumbnails_ms": 104.34
+      },
+      {
+        "question": "蓝色折线一路下降，中间小幅反弹",
+        "target": "76f30506b6e5c1.png",
+        "rank": 1,
+        "ms": 39.36,
+        "query_ms": 38.55,
+        "rank_ms": 0.64,
+        "with_thumbnails_ms": 104.24
+      },
+      {
+        "question": "橙色和紫色组成的饼图",
+        "target": "7c64188a4300f4.webp",
+        "rank": 1,
+        "ms": 37.49,
+        "query_ms": 36.67,
+        "rank_ms": 0.64,
+        "with_thumbnails_ms": 104.31
+      },
+      {
+        "question": "黑白相间的棋盘格",
+        "target": "e55128ac0d11fd.png",
+        "rank": 1,
+        "ms": 37.8,
+        "query_ms": 37.0,
+        "rank_ms": 0.63,
+        "with_thumbnails_ms": 102.08
+      },
+      {
+        "question": "白色背景上的红色十字",
+        "target": "def1594185cb00.jpg",
+        "rank": 1,
+        "ms": 37.33,
+        "query_ms": 36.43,
+        "rank_ms": 0.76,
+        "with_thumbnails_ms": 103.32
+      },
+      {
+        "question": "一个绿色的圆环，白色背景",
+        "target": "2b6e0dc127132e.png",
+        "rank": 1,
+        "ms": 38.75,
+        "query_ms": 37.91,
+        "rank_ms": 0.67,
+        "with_thumbnails_ms": 105.09
+      }
+    ],
+    "top1": 7,
+    "top3": 7,
+    "median_ms": 38.78,
+    "median_with_thumbnails_ms": 104.325,
+    "reference_rank": 1,
+    "reference_ms": 174.85,
+    "webp_count": 256,
+    "webp_only": true,
+    "webp_ms": 107.99,
+    "reference_total_ms": 1162.113
+  },
+  "query_peak_rss": 5205057536,
+  "forced_batch": {
+    "requested_batch": 96,
+    "images": 96,
+    "wall_ms": 3867.13,
+    "stats": {
+      "scanned": 96,
+      "skipped": 0,
+      "inaccessible": 0,
+      "encoded": 96,
+      "reused": 0,
+      "elapsed": 3865.6,
+      "finished": true,
+      "total": 96,
+      "unique": 96,
+      "completed": 1797650020
+    },
+    "profile_before": {
+      "mode": "auto",
+      "device": "cuda",
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "precision": "bf16",
+      "batch": 24,
+      "budget": 256,
+      "threads": 6,
+      "total_mib": 16275.4,
+      "free_mib": 11003.0
+    },
+    "profile_after": {
+      "mode": "auto",
+      "device": "cuda",
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "precision": "bf16",
+      "batch": 24,
+      "budget": 256,
+      "threads": 6,
+      "total_mib": 16275.4,
+      "free_mib": 11003.0
+    },
+    "oom_fallback": false,
+    "peak_cuda_mib": 5067.549
+  },
+  "complete": true,
+  "finished": "2026-12-19T03:13:40.925541+00:00"
+}

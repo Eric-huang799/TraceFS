@@ -1,0 +1,27 @@
+{
+  "started": "2026-12-19T02:59:52.806847+00:00",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "logical": 24,
+  "os": "Windows-11-10.0.26300-SP0",
+  "sqlite": "3.45.3",
+  "python": "3.12.7",
+  "physical": 24,
+  "ram_bytes": 33752997888,
+  "repeats": 3,
+  "distro": "Ubuntu-24.04",
+  "manifests": {
+    "Windows/tiny": "c750fcd0b6e7c703cebb63050c88d9bcfd5d43504f4efa0f4b69de95f7809a6a",
+    "Windows/small": "8fac4c7a8016b89e7284c55c15a2f0d7c3c546e56aaba57060d4e6fee4f7c52c",
+    "WSL/small": "8fac4c7a8016b89e7284c55c15a2f0d7c3c546e56aaba57060d4e6fee4f7c52c",
+    "Windows/copies": "9c7c7ace4a45e462d80133ab23f7f7cce44ba53316a7d36549ea59f229380fe6",
+    "Windows/many": "2d56b44c3c08329dff68847f198ba94892496e408f989dd86542bc3e7e930538",
+    "Windows/medium": "c1f2be4dfdbf7565709ccc50b181aa2da7e06aa6815948caba9e68e4a2998d51",
+    "WSL/medium": "c1f2be4dfdbf7565709ccc50b181aa2da7e06aa6815948caba9e68e4a2998d51",
+    "Windows/large": "d94113422d4a0b21589f9c898237298605f24283e35761666359106aea16dbaa",
+    "WSL/large": "d94113422d4a0b21589f9c898237298605f24283e35761666359106aea16dbaa"
+  },
+  "complete": true,
+  "linux_python": "3.12.3",
+  "finished": "2026-12-19T03:08:47.497235+00:00",
+  "peak_bytes": 81809408
+}
