@@ -1,0 +1,308 @@
+{
+  "version": "1.3.0",
+  "channel": "stable",
+  "platform": "Windows 11 x64",
+  "python": "3.12.7",
+  "tests": {
+    "python_passed": 403,
+    "python_skipped": 1,
+    "skipped": "test_portable_fallback_leaves_no_temp (non-Windows)",
+    "rust_passed": 39,
+    "additional_background_cycles": 20,
+    "additional_sample_archive_checks": 40
+  },
+  "sha256": {
+    "TraceFS.exe": "f333f1b7045ca9ca0a1c2203d285652c9d0dfd0ff51c22daa58de4d9756a00c9",
+    "TraceFS-Agent.exe": "7790ab6925702944ad8c09e382f3be377421363028c7d1222c7902e98ec5d2b2",
+    "TraceFS-Snapshot.exe": "a5b1dd41f331dad6bd9203162c716567c8fac3582c6b8048c57a075c58f0713c",
+    "TraceFS-Snapshot-Worker.exe": "7bfdfc2e5ada9cc4979348cc7007d4550a8bb85f8ad3271560b5e150276238b2"
+  },
+  "desktop": {
+    "ok": true,
+    "version": "1.3.0",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "edition": "Lydian",
+    "tier": "Lydian",
+    "qwenDownload": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": true,
+    "visual": {
+      "first": "curve.jpg",
+      "filtered": "curve.WEBP",
+      "reference": "curve.jpg",
+      "mixed": "curve.WEBP",
+      "info": {
+        "completed": 1797754680,
+        "total": 4,
+        "unique": 4
+      },
+      "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "load_ms": 14833,
+      "reference_stage": "index",
+      "text_ms": 4008,
+      "additional_vision_ms": 575,
+      "after_close": "text",
+      "active_mib": 3477.3,
+      "kept_mib": 2697.4,
+      "released": true
+    },
+    "mcp": true,
+    "history": true,
+    "compare": true,
+    "relations": true,
+    "health": true,
+    "documents": true,
+    "checkRun": true,
+    "protection": true,
+    "managedRevoke": true,
+    "unified": true,
+    "background": true,
+    "bundle": true,
+    "readers": {
+      "languages": [
+        "zh-CN",
+        "en"
+      ],
+      "parts": [
+        "图片 OCR",
+        "PDF 第 1 页 · OCR"
+      ]
+    },
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    },
+    "wsl": {
+      "distro": "Ubuntu-24.04",
+      "state": "current",
+      "verified": 3
+    }
+  },
+  "other_desktop_profiles": {
+    "Ionian": {
+      "ok": true,
+      "version": "1.3.0",
+      "returnToResults": true,
+      "versions": 9,
+      "width": 1282,
+      "height": 846,
+      "restored": 3,
+      "matched": 2,
+      "disk": true,
+      "edition": "Ionian",
+      "tier": "Ionian",
+      "qwenDownload": true,
+      "webp": true,
+      "formatMenu": true,
+      "emptyFormat": true,
+      "webpModel": false,
+      "visual": null,
+      "mcp": true,
+      "history": true,
+      "compare": true,
+      "relations": true,
+      "health": true,
+      "documents": true,
+      "checkRun": true,
+      "protection": true,
+      "managedRevoke": true,
+      "unified": true,
+      "background": true,
+      "bundle": true
+    },
+    "Dorian": {
+      "ok": true,
+      "version": "1.3.0",
+      "returnToResults": true,
+      "versions": 9,
+      "width": 1282,
+      "height": 846,
+      "restored": 3,
+      "matched": 2,
+      "disk": true,
+      "edition": "Dorian",
+      "tier": "Dorian",
+      "qwenDownload": false,
+      "webp": true,
+      "formatMenu": true,
+      "emptyFormat": true,
+      "webpModel": false,
+      "visual": null,
+      "mcp": true,
+      "history": true,
+      "compare": true,
+      "relations": true,
+      "health": true,
+      "documents": true,
+      "checkRun": true,
+      "protection": true,
+      "managedRevoke": true,
+      "unified": true,
+      "background": true,
+      "bundle": true
+    },
+    "Locrian": {
+      "ok": true,
+      "version": "1.3.0",
+      "returnToResults": true,
+      "versions": 9,
+      "width": 1282,
+      "height": 846,
+      "restored": 3,
+      "matched": 2,
+      "disk": true,
+      "edition": "Locrian",
+      "tier": "Locrian",
+      "qwenDownload": false,
+      "webp": false,
+      "formatMenu": false,
+      "emptyFormat": false,
+      "webpModel": false,
+      "visual": null,
+      "mcp": true,
+      "history": true,
+      "compare": true,
+      "relations": true,
+      "health": true,
+      "documents": true,
+      "checkRun": true,
+      "protection": true,
+      "managedRevoke": true,
+      "unified": true,
+      "background": true,
+      "bundle": true
+    }
+  },
+  "worker_and_cli": [
+    {
+      "edition": "Locrian",
+      "exe": "TraceFS-Snapshot-Worker.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    },
+    {
+      "edition": "Dorian",
+      "exe": "TraceFS-Snapshot-Worker.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    },
+    {
+      "edition": "Ionian",
+      "exe": "TraceFS-Snapshot-Worker.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    },
+    {
+      "edition": "Lydian",
+      "exe": "TraceFS-Snapshot-Worker.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    },
+    {
+      "edition": "Locrix",
+      "exe": "TraceFS-Agent.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    },
+    {
+      "edition": "Dorix",
+      "exe": "TraceFS-Agent.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    },
+    {
+      "edition": "Ionix",
+      "exe": "TraceFS-Agent.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    },
+    {
+      "edition": "Lydix",
+      "exe": "TraceFS-Agent.exe",
+      "files": 25,
+      "verified": 25,
+      "sha256_match": true
+    }
+  ],
+  "mcp": {
+    "managed": {
+      "managed": true,
+      "packaged": true,
+      "checks": 6,
+      "passed": true
+    },
+    "readonly": {
+      "version": "1.3.0",
+      "tools": [
+        "tracefs_compare_snapshots",
+        "tracefs_file_history",
+        "tracefs_find_files",
+        "tracefs_get_lineage",
+        "tracefs_search_archive",
+        "tracefs_trace_output"
+      ],
+      "checks": 10,
+      "audit_checks": 3,
+      "visual": false,
+      "packaged": true,
+      "passed": true
+    },
+    "mcplive": {
+      "version": "1.3.0",
+      "tools": [
+        "tracefs_compare_snapshots",
+        "tracefs_file_history",
+        "tracefs_find_files",
+        "tracefs_get_lineage",
+        "tracefs_search_archive",
+        "tracefs_search_images",
+        "tracefs_snapshot_create",
+        "tracefs_trace_output"
+      ],
+      "checks": 10,
+      "audit_checks": 3,
+      "visual": true,
+      "packaged": true,
+      "passed": true
+    }
+  },
+  "archive_compatibility": [
+    {
+      "writer": "1.2.0beta1",
+      "reader": "1.3.0",
+      "files": 131,
+      "sha256_match": true
+    },
+    {
+      "writer": "1.3.0",
+      "reader": "1.2.0beta1",
+      "files": 131,
+      "sha256_match": true
+    },
+    {
+      "writer": "1.2.0beta1",
+      "reader": "1.3.0",
+      "files": 131,
+      "sha256_match": true
+    }
+  ]
+}

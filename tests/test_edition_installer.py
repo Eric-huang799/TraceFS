@@ -9,10 +9,10 @@ import tempfile
 import unittest
 import zipfile
 
+from tracefs.version import VERSION
 from winbuild import edition_installer as setup
 
 
-VERSION = "1.2.0beta1"
 CSC = Path(os.environ.get("WINDIR", "")) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 
 

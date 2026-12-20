@@ -1,0 +1,5 @@
+﻿version,tier,agent,snapshot_workers,files,file_bytes,trials,first_ms,dedupe_ms,restore_ms,disk_query_ms,archive_query_ms,lineage_ms,visual_enabled,device,precision,batch,threads,build_ms,text_ms,reference_ms
+1.3.0,Lydian,Lydix,4,128,4096,4,317.723,89.841,486.6925,1.1075,0.375,1.91,True,cuda,bf16,24,6,13850.603,121.186,147.299
+1.3.0,Ionian,Ionix,3,128,4096,4,360.561,94.472,480.039,1.109,0.3615,1.901,True,cuda,fp16,8,4,13819.012,128.799,114.164
+1.3.0,Dorian,Dorix,2,128,4096,4,630.559,99.7225,512.5895,1.108,0.368,1.914,True,cpu,fp32,1,2,52068.196,17731.373,16511.076
+1.3.0,Locrian,Locrix,1,128,4096,4,754.4885,112.179,487.676,1.17,0.3715,1.8895,False,,,,,,,

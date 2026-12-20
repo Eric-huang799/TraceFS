@@ -101,10 +101,10 @@ class ScopeTests(SnapshotCase):
         write(self.src / "busy.txt", b"B")
         original = store.capture
 
-        def fake(repo, path, limit, *, timed=False, cancel=None, created=None):
+        def fake(repo, path, limit, **kwargs):
             if path.name == "busy.txt":
                 raise ValueError("采集时文件已变化，请重试")
-            return original(repo, path, limit, timed=timed, cancel=cancel, created=created)
+            return original(repo, path, limit, **kwargs)
 
         with patch("tracefs.catalog.store.capture", side_effect=fake):
             with self.assertRaisesRegex(ValueError, "已变化"):

@@ -42,6 +42,18 @@ def _save(path, data):
 
 
 def _read(path):
+    # Windows can briefly deny an open while the worker replaces state.json.
+    # Revalidate the path on each attempt. A persistent error must reach the caller.
+    for attempt in range(6):
+        try:
+            return _read_once(path)
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(.03)
+
+
+def _read_once(path):
     store.reject_links(path)
     if not path.is_file():
         return {}

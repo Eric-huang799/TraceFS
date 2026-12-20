@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>TraceFS 1.3.0 · 四档性能实测</title>
+<style>
+:root {
+  font: 15px/1.6 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  color: #172844; background: #f6f8fc; font-variant-numeric: tabular-nums;
+  --muted: #4d647e; --line: #dbe4ef; --blue: #185dc0;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body,h1,h2,p,figure { margin: 0 }
+main,footer,header div { width: min(1100px,92%); margin: auto }
+header { background: white; border-bottom: 1px solid var(--line) }
+header div,.tools,.brand,.switch,figcaption { display: flex; align-items: center; gap: 10px }
+header div,.tools,figcaption { flex-wrap: wrap; justify-content: space-between }
+header div { padding: 14px 0 }
+.brand { font-size: 19px; letter-spacing: -.4px }
+small,#stamp,footer { font-size: 13px; color: var(--muted) }
+h1 { font-size: clamp(27px,4.4vw,40px); margin: 24px 0 4px; letter-spacing: -.04em }
+h2 { font-size: 20px; margin-top: 22px }
+p { color: var(--muted); margin-top: 6px }
+#machine { overflow-wrap: anywhere; font-size: 14px }
+.tools { margin: 22px 0 14px }
+.switch { background: #e6edf7; border-radius: 10px; padding: 4px; gap: 4px }
+button,select { font: inherit; color: inherit; cursor: pointer; border-radius: 7px }
+button { background: transparent; border: 0; padding: 6px 15px }
+select { background: white; padding: 6px; border: 1px solid var(--line) }
+button:focus-visible,select:focus-visible { outline: 3px solid #bc6403; outline-offset: 3px }
+.switch [aria-pressed=true] { background: white; color: var(--blue); box-shadow: 0 1px 4px #0b397d20; font-weight: 600 }
+.tools label { font-size: 14px }
+#tiers,#metrics { display: grid; gap: 13px; grid-template-columns: repeat(4,minmax(0,1fr)) }
+.tier,figure { border: 1px solid var(--line); background: white; border-radius: 12px }
+.tier { text-align: left; padding: 10px 14px; overflow-wrap: anywhere }
+.tier[aria-pressed=true] { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone) }
+.tier:hover { background: #ebf1f9 }
+.tier b { font-size: 17px }
+.tier b::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--tone) }
+.tier[aria-pressed=false] b::before { background: #d5deea }
+.tier small { display: block; margin-top: 2px }
+#all { color: var(--blue); padding: 3px; font-size: 13px }
+#all[aria-pressed=true] { color: var(--muted) }
+.hint,#method { font-size: 13px; margin: 8px 0 13px }
+#metrics { grid-template-columns: repeat(2,minmax(0,1fr)) }
+figure { padding: 14px 20px; break-inside: avoid }
+figcaption { font-size: 16px; font-weight: 600; margin-bottom: 6px }
+figcaption small { font-weight: 400 }
+.line { display: grid; grid-template-columns: 64px 1fr minmax(75px,auto); align-items: center; gap: 9px; font-size: 14px; line-height: 2.05 }
+.line b { text-align: right; font-weight: 600 }
+.rail { height: 10px; background: #e9eff7; border-radius: 3px; overflow: hidden }
+.bar { display: block; height: 100%; background: var(--tone); border-radius: inherit }
+.off { color: var(--muted) }
+.off .rail { background: transparent }
+footer { margin-top: 24px; padding: 16px 0 30px; border-top: 1px solid var(--line) }
+@media (max-width: 850px) {
+  #tiers { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #metrics { grid-template-columns: minmax(0,1fr) }
+  #tiers,#metrics { gap: 10px }
+  .tier { padding: 10px }
+  .tier b { font-size: 16px }
+  figure { padding: 13px }
+  .line { grid-template-columns: 55px 1fr minmax(62px,auto); gap: 6px }
+}
+@media print {
+  :root { background: white; print-color-adjust: exact }
+  #all,.hint,.switch [aria-pressed=false] { display: none }
+  figure { padding: 10px 14px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <strong class="brand">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+        <rect width="28" height="28" rx="7" fill="#156be1"/>
+        <path d="M3 18L14 13L25 18L14 23Z" fill="#8ec9ff"/>
+        <path d="M3 14L14 9L25 14L14 19Z" fill="#c0e4ff"/>
+        <path d="M3 10L14 5L25 10L14 15Z" fill="white"/>
+      </svg>TraceFS
+    </strong>
+    <span id="stamp"></span>
+  </div>
+</header>
+<main>
+  <noscript>请在浏览器中允许本地 JavaScript 查看离线数据。</noscript>
+  <h1>四档性能实测</h1>
+  <p>同一台电脑切换四档软件策略，保持系统电源和处理器调度设置不变。结果仅反映本机表现。</p>
+  <p id="machine"></p>
+  <div class="tools">
+    <div class="switch" role="group" aria-label="实测项目">
+      <button id="core" aria-controls="metrics" aria-pressed="true">文件与追溯</button>
+      <button id="visual" aria-controls="metrics" aria-pressed="false" hidden>视觉检索</button>
+    </div>
+    <label id="rounds">展示数据
+      <select id="round" aria-controls="metrics">
+        <option value="0">四轮中位数</option>
+        <option value="1">第 1 轮</option><option value="2">第 2 轮</option>
+        <option value="3">第 3 轮</option><option value="4">第 4 轮</option>
+      </select>
+    </label>
+  </div>
+  <div id="tiers" role="group" aria-label="筛选档位"></div>
+  <p class="hint">点击档位单看，再选其他档位进行比较。 <button id="all" aria-controls="metrics">显示全部</button></p>
+  <div id="metrics" aria-live="polite"></div>
+  <h2>结果怎么看</h2>
+  <p id="method"></p>
+  <p class="hint">各项均为耗时，越短越好。每张图的满格表示本组的最长耗时，切换档位或轮次时保持刻度不变。</p>
+</main>
+<footer>TraceFS · 本机实测　数据内嵌，可离线查看。</footer>
+<script type="application/json" id="payload">{"version": "1.3.0", "date": "2026-12-20", "cpu": "Intel(R) Core(TM) Ultra 9 275HX", "gpu": "NVIDIA GeForce RTX 5080 Laptop GPU", "ram_gib": 31.43, "editions": [{"version": "1.3.0", "tier": "Lydian", "agent": "Lydix", "snapshot_workers": 4, "files": 128, "file_bytes": 4096, "trials": 4, "first_ms": 317.723, "dedupe_ms": 89.841, "restore_ms": 486.6925, "disk_query_ms": 1.1075, "archive_query_ms": 0.375, "lineage_ms": 1.91, "visual_enabled": true, "device": "cuda", "precision": "bf16", "batch": 24, "threads": 6, "build_ms": 13850.603, "text_ms": 121.186, "reference_ms": 147.299}, {"version": "1.3.0", "tier": "Ionian", "agent": "Ionix", "snapshot_workers": 3, "files": 128, "file_bytes": 4096, "trials": 4, "first_ms": 360.561, "dedupe_ms": 94.472, "restore_ms": 480.039, "disk_query_ms": 1.109, "archive_query_ms": 0.3615, "lineage_ms": 1.901, "visual_enabled": true, "device": "cuda", "precision": "fp16", "batch": 8, "threads": 4, "build_ms": 13819.012, "text_ms": 128.799, "reference_ms": 114.164}, {"version": "1.3.0", "tier": "Dorian", "agent": "Dorix", "snapshot_workers": 2, "files": 128, "file_bytes": 4096, "trials": 4, "first_ms": 630.559, "dedupe_ms": 99.7225, "restore_ms": 512.5895, "disk_query_ms": 1.108, "archive_query_ms": 0.368, "lineage_ms": 1.914, "visual_enabled": true, "device": "cpu", "precision": "fp32", "batch": 1, "threads": 2, "build_ms": 52068.196, "text_ms": 17731.373, "reference_ms": 16511.076}, {"version": "1.3.0", "tier": "Locrian", "agent": "Locrix", "snapshot_workers": 1, "files": 128, "file_bytes": 4096, "trials": 4, "first_ms": 754.4885, "dedupe_ms": 112.179, "restore_ms": 487.676, "disk_query_ms": 1.17, "archive_query_ms": 0.3715, "lineage_ms": 1.8895, "visual_enabled": false}], "samples": [{"trial": 1, "tier": "Lydian", "first_ms": 327.643, "dedupe_ms": 90.971, "restore_ms": 487.117, "disk_query_ms": 1.042, "archive_query_ms": 0.358, "lineage_ms": 1.891}, {"trial": 1, "tier": "Ionian", "first_ms": 338.214, "dedupe_ms": 90.305, "restore_ms": 466.004, "disk_query_ms": 1.155, "archive_query_ms": 0.358, "lineage_ms": 1.869}, {"trial": 1, "tier": "Locrian", "first_ms": 689.887, "dedupe_ms": 109.048, "restore_ms": 564.196, "disk_query_ms": 1.159, "archive_query_ms": 0.369, "lineage_ms": 1.881}, {"trial": 1, "tier": "Dorian", "first_ms": 466.879, "dedupe_ms": 100.017, "restore_ms": 514.494, "disk_query_ms": 1.156, "archive_query_ms": 0.377, "lineage_ms": 1.942}, {"trial": 2, "tier": "Ionian", "first_ms": 354.91, "dedupe_ms": 92.267, "restore_ms": 492.737, "disk_query_ms": 1.099, "archive_query_ms": 0.379, "lineage_ms": 1.869}, {"trial": 2, "tier": "Dorian", "first_ms": 717.325, "dedupe_ms": 95.196, "restore_ms": 552.003, "disk_query_ms": 1.142, "archive_query_ms": 0.359, "lineage_ms": 1.862}, {"trial": 2, "tier": "Lydian", "first_ms": 315.211, "dedupe_ms": 87.494, "restore_ms": 524.166, "disk_query_ms": 1.095, "archive_query_ms": 0.386, "lineage_ms": 1.929}, {"trial": 2, "tier": "Locrian", "first_ms": 770.545, "dedupe_ms": 118.121, "restore_ms": 492.523, "disk_query_ms": 1.252, "archive_query_ms": 0.389, "lineage_ms": 1.897}, {"trial": 3, "tier": "Dorian", "first_ms": 543.793, "dedupe_ms": 111.496, "restore_ms": 510.685, "disk_query_ms": 1.058, "archive_query_ms": 0.412, "lineage_ms": 1.915}, {"trial": 3, "tier": "Locrian", "first_ms": 738.432, "dedupe_ms": 114.571, "restore_ms": 482.18, "disk_query_ms": 1.181, "archive_query_ms": 0.355, "lineage_ms": 1.913}, {"trial": 3, "tier": "Ionian", "first_ms": 366.212, "dedupe_ms": 99.407, "restore_ms": 485.426, "disk_query_ms": 1.076, "archive_query_ms": 0.361, "lineage_ms": 2.023}, {"trial": 3, "tier": "Lydian", "first_ms": 315.717, "dedupe_ms": 89.143, "restore_ms": 486.268, "disk_query_ms": 1.12, "archive_query_ms": 0.407, "lineage_ms": 1.882}, {"trial": 4, "tier": "Locrian", "first_ms": 793.539, "dedupe_ms": 109.787, "restore_ms": 482.829, "disk_query_ms": 1.09, "archive_query_ms": 0.374, "lineage_ms": 1.882}, {"trial": 4, "tier": "Lydian", "first_ms": 319.729, "dedupe_ms": 90.539, "restore_ms": 469.239, "disk_query_ms": 1.167, "archive_query_ms": 0.364, "lineage_ms": 1.945}, {"trial": 4, "tier": "Dorian", "first_ms": 963.561, "dedupe_ms": 99.428, "restore_ms": 470.386, "disk_query_ms": 1.074, "archive_query_ms": 0.354, "lineage_ms": 1.913}, {"trial": 4, "tier": "Ionian", "first_ms": 368.001, "dedupe_ms": 96.677, "restore_ms": 474.652, "disk_query_ms": 1.119, "archive_query_ms": 0.362, "lineage_ms": 1.933}]}</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const report = JSON.parse(el("payload").textContent);
+const rows = report.editions;
+const colors = ["#205eca","#067c67","#7545b8","#a65a10"];
+const core = [
+  ["首次快照","first_ms"], ["原样复扫与去重","dedupe_ms"],
+  ["整份恢复与回读校验","restore_ms"], ["文件索引查询","disk_query_ms"],
+  ["归档查询","archive_query_ms"], ["上游追溯","lineage_ms"]
+];
+const visual = [
+  ["8 张图片冷启动建库","build_ms"], ["文字搜图","text_ms"], ["参考图搜图","reference_ms"]
+];
+const fmt = n => n.toLocaleString("zh-CN",{maximumFractionDigits:3});
+const press = (node,v) => node.setAttribute("aria-pressed",String(v));
+const add = (parent,tag,text="",className="") => {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  parent.append(node);
+  return node;
+};
+let images = false;
+let selected = new Set(rows);
+function render() {
+  const trial = !images && Number(el("round").value);
+  press(el("core"),!images);
+  press(el("visual"),images);
+  press(el("all"),selected.size === rows.length);
+  el("rounds").hidden = images;
+  rows.forEach((row,i) => {
+    const button = el("tiers").children[i];
+    press(button,selected.has(row));
+    button.lastChild.textContent = !images ? "快照并发上限 " + row.snapshot_workers :
+      row.visual_enabled ? row.device.toUpperCase() + " · " + row.precision.toUpperCase() + " · 批量 " + row.batch :
+      "视觉功能关闭";
+  });
+  el("metrics").replaceChildren();
+  for (const [label,key] of images ? visual : core) {
+    const figure = add(el("metrics"),"figure");
+    add(add(figure,"figcaption",label),"small",images ? "秒" : "毫秒");
+    const max = Math.max(...(images ? rows : report.samples).map(r => r[key] || 0));
+    rows.forEach((r,i) => {
+      if (!selected.has(r)) return;
+      const row = trial ? report.samples.find(s => s.tier === r.tier && s.trial === trial) : r;
+      const value = row[key], present = Number.isFinite(value);
+      const line = add(figure,"div","","line" + (present ? "" : " off"));
+      line.style.setProperty("--tone",colors[i]);
+      add(line,"span",r.tier);
+      const bar = add(add(line,"span","","rail"),"span","","bar");
+      bar.style.width = (present && max ? 100 * value / max : 0) + "%";
+      add(line,"b",present ? fmt(images ? value / 1000 : value) : "已关闭");
+    });
+  }
+  el("method").textContent = images
+    ? "各档单轮测量。使用相同的 8 张合成图片。首次建库含模型启动，随后分别用文字和参考图查询一次。查询计入首屏预览和按策略发生的模型重载。Dorian 在每项任务后释放模型，Locrian 只验证功能与下载入口关闭。"
+    : "四档交替执行四轮，每轮使用 128 个内容各异的 4 KiB 文件。恢复后逐字节核对，额外核对时间单独记录。三项查询各预热 1 次，再记录 7 次的中位数。快照并发上限只适用于文件采集。按桌面策略计时，另核对对应 Agent 内核的并发上限。";
+}
+el("stamp").textContent = report.version + "　/　" + report.date;
+el("machine").textContent = [report.cpu, report.gpu, fmt(report.ram_gib) + " GiB 内存"].join("　·　");
+rows.forEach((row,i) => {
+  const button = add(el("tiers"),"button","","tier");
+  button.style.setProperty("--tone",colors[i]);
+  button.setAttribute("aria-controls","metrics");
+  add(button,"b",row.tier);
+  add(button,"small","Agent · " + row.agent);
+  add(button,"small");
+  button.onclick = () => {
+    if (selected.size === rows.length) selected = new Set([row]);
+    else if (!selected.has(row)) selected.add(row);
+    else if (selected.size > 1) selected.delete(row);
+    else selected = new Set(rows);
+    render();
+  };
+});
+el("all").onclick = () => { selected = new Set(rows); render(); };
+el("round").onchange = render;
+el("visual").hidden = !("visual_enabled" in rows[0]);
+el("visual").onclick = () => { images = true; render(); };
+el("core").onclick = () => { images = false; render(); };
+render();
+</script>
+</body>
+</html>

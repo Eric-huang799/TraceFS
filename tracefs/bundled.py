@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import time
 
 from . import catalog, collect, record, store
 from .restore import restore
@@ -16,6 +17,21 @@ def default_library(home, repo):
     if not repo or repo in (home/"work"/d/".tracefs" for d in ("desktop-demo","classroom","ubuntu-stage2")):
         return home/".tracefs"
     return repo
+
+
+def _publish_sample(staged, target):
+    # A newly populated sample directory may still be in use on Windows.
+    for attempt in range(6):
+        store.reject_links(staged)
+        if store.reject_links(target) is not None:
+            raise FileExistsError(f"样例目录已存在，未覆盖 {target}")
+        try:
+            staged.rename(target)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(.05)
 
 
 def prepare(folder, resources=None):
@@ -50,5 +66,5 @@ def prepare(folder, resources=None):
             result = restore(db, library, "V1", staged/"restored")
             if result["issues"] or result["verified"] != len(names):
                 raise ValueError("演示文件校验失败")
-        staged.rename(base)
+        _publish_sample(staged, base)
     return repo

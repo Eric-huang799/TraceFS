@@ -5,6 +5,7 @@ import json
 import signal
 import sqlite3
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -24,6 +25,11 @@ from .test_visual import Pixels
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_python_distribution_and_desktop_share_release_version(self):
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        package = tomllib.loads(project.read_text(encoding="utf-8"))["project"]
+        self.assertEqual(package["version"], VERSION)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

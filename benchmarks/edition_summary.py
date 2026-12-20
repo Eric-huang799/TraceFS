@@ -3,12 +3,15 @@
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 from statistics import median
 
+from tracefs.version import VERSION
+
 ROOT = Path(__file__).resolve().parents[1]
 OLD = ROOT / "performance/final-2026-12-19"
-VERSION = "1.2.0beta1"
+LEGACY_VERSION = "1.2.0beta1"
 TIERS = {"Lydian": "Lydix", "Ionian": "Ionix", "Dorian": "Dorix", "Locrian": "Locrix"}
 CAPS = {"Lydian": (100, 24), "Ionian": (80, 12), "Dorian": (65, 8), "Locrian": (45, 4)}
 
@@ -145,7 +148,7 @@ def base_results(standard, stress, *, old=False):
     return result
 
 
-def one_run(folder, tier, *, native=False, visual=False):
+def one_run(folder, tier, *, version, native=False, visual=False):
     m = read(folder / "meters.json")
     ac, cpu = (100, 24) if native else CAPS[tier]
     check(
@@ -159,7 +162,7 @@ def one_run(folder, tier, *, native=False, visual=False):
         d = read(folder / "edition_core.json")
         check(
             d["tier"] == tier
-            and d["version"] == VERSION
+            and d["version"] == version
             and d["complete"]
             and d["verified_files"] == d["archive_hits"] == d["disk_hits"] == 128
             and d["verified_bytes"] == 128 * 4096
@@ -176,7 +179,7 @@ def one_run(folder, tier, *, native=False, visual=False):
         d = read(folder / "edition_visual.json")
         check(
             d["complete"]
-            and d["version"] == VERSION
+            and d["version"] == version
             and d["tier"] == tier
             and d["download_calls"] == 0
             and d["blocked"] == (tier == "Locrian"),
@@ -223,6 +226,8 @@ def one_run(folder, tier, *, native=False, visual=False):
 
 def collect(root):
     base = root / "baseline"
+    version = read(root / "core/core-1-Lydian/edition_core.json")["version"]
+    check(version in (LEGACY_VERSION, VERSION), "unsupported raw version")
     old = base_results(OLD / "standard", OLD / "stress", old=True)
     new = base_results(base, base)
     check(new["fixture"] == old["fixture"], "different standard archive fixture")
@@ -233,16 +238,19 @@ def collect(root):
     )
     env["gpu"] = read(base / "visual_stress.json")["device"]
     core = {
-        t: [one_run(root / f"core/core-{i}-{t}", t) for i in range(1, 4)] for t in TIERS
+        t: [one_run(root / f"core/core-{i}-{t}", t, version=version)
+            for i in range(1, 4)] for t in TIERS
     }
     check(
         len({x["corpus_sha256"] for trials in core.values() for x in trials}) == 1,
         "core fixtures",
     )
-    visual = {t: one_run(root / f"visual/visual-1-{t}", t, visual=True) for t in TIERS}
+    visual = {t: one_run(root / f"visual/visual-1-{t}", t, version=version,
+                         visual=True) for t in TIERS}
     control = {
         t: one_run(
-            root / f"{t.lower()}-native/visual-1-{t}", t, native=True, visual=True
+            root / f"{t.lower()}-native/visual-1-{t}", t, version=version,
+            native=True, visual=True
         )
         for t in ("Ionian", "Dorian")
     }
@@ -257,7 +265,8 @@ def collect(root):
         == 1,
         "matched image fixtures",
     )
-    large = one_run(root / "lydian/stress-1-Lydian", "Lydian", native=True, visual=True)
+    large = one_run(root / "lydian/stress-1-Lydian", "Lydian", version=version,
+                    native=True, visual=True)
     check(large["image_count"] == 1024, "stress count")
     attempts = []
     for name in ("baseline", "vector-retry", "vector-500k"):
@@ -300,7 +309,7 @@ def collect(root):
         "streaming validation",
     )
     return {
-        "version": VERSION,
+        "version": version,
         "env": env,
         "old": old,
         "current": new,
@@ -332,7 +341,7 @@ def visual_summary(r):
 
 
 def summarize(data):
-    check(data["version"] == VERSION, "unexpected version")
+    check(data["version"] in (LEGACY_VERSION, VERSION), "unexpected version")
     env = data["env"]
     history = []
     old = data["old"]
@@ -486,7 +495,7 @@ def summarize(data):
             }
         )
     return {
-        "version": VERSION,
+        "version": data["version"],
         "date": env["started"][:10],
         "cpu": env["cpu"],
         "gpu": env["gpu"],
@@ -501,16 +510,21 @@ def summarize(data):
     }
 
 
-def write_files(out, data):
-    summary = summarize(data)
+def dashboard(out, summary, name):
     raw = json.dumps(summary, ensure_ascii=False, allow_nan=False).replace(
         "<", r"\u003c"
     )
-    template = Path(__file__).with_name("edition_report.html").read_text("utf8")
+    template = Path(__file__).with_name(name).read_text("utf8")
     check(template.count("__TRACEFS_JSON__") == 1, "template")
+    template = template.replace("__TRACEFS_VERSION__", summary["version"])
     (out / "dashboard.html").write_text(
         template.replace("__TRACEFS_JSON__", raw), encoding="utf8", newline="\n"
     )
+
+
+def write_files(out, data):
+    summary = summarize(data)
+    dashboard(out, summary, "edition_report.html")
     with (out / "history.csv").open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(summary["history"][0]))
         writer.writeheader()
@@ -526,6 +540,108 @@ def write_files(out, data):
         writer.writerows(records)
 
 
+def local_core(data):
+    """Recompute the four native-policy medians from checked per-round samples."""
+    check(data["version"] == VERSION and data["workload"] == "local-core",
+          "unsupported local measurements")
+    check(not data["power_plan_changed"] and not data["affinity_changed"],
+          "expected unmodified CPU settings")
+    samples = data["samples"]
+    check(len(samples) == 16 and len({r["corpus_sha256"] for r in samples}) == 1,
+          "expected 16 matched trials")
+    metrics = "first_ms dedupe_ms restore_ms disk_query_ms archive_query_ms lineage_ms"
+    grouped = []
+    for index, (tier, agent) in enumerate(TIERS.items()):
+        runs = sorted((s for s in samples if s["tier"] == tier), key=lambda s: s["trial"])
+        check([r["trial"] for r in runs] == sorted(r["position"] for r in runs)
+              == [1, 2, 3, 4], "incomplete or unbalanced trials")
+        workers = 4 - index
+        for r in runs:
+            check(r["version"] == VERSION and r["agent"] == agent and r["complete"]
+                  and r["files"] == r["verified_files"] == r["first_objects"] == 128
+                  and r["verified_bytes"] == 128 * r["file_bytes"] == 128 * 4096
+                  and r["dedupe_new_objects"] == r["dedupe_added_bytes"] == 0
+                  and r["disk_hits"] == r["archive_hits"] == r["lineage_nodes"] == 128
+                  and r["lineage_runs"] == 126 and r["lineage_edges"] == 252
+                  and r["snapshot_workers"] == workers
+                  and r["executor_limits"] == ([workers, workers] if workers > 1 else []),
+                  "core integrity or policy mismatch")
+            for key in ("disk_query_ms", "archive_query_ms", "lineage_ms"):
+                queries = r["samples_ms"][key]
+                check(len(queries) == 7 and median(queries) == r[key], "query mismatch")
+            check(all(math.isfinite(r[k]) and r[k] >= 0 for k in metrics.split()), "bad timing")
+        row = dict(version=VERSION, tier=tier, agent=agent, snapshot_workers=workers,
+                   files=128, file_bytes=4096, trials=4)
+        row.update({k: round(median(r[k] for r in runs), 4) for k in metrics.split()})
+        grouped.append(row)
+    check(grouped == data["medians"], "saved medians differ from measured samples")
+    return grouped, [keep(r, "trial tier " + metrics) for r in samples]
+
+
+def local_visual(folder, core):
+    """Allow only public fields, including when replaying a saved visual.json."""
+    source = read(folder) if folder.is_file() else {
+        t: read(folder / t / "edition_visual.json") for t in TIERS
+    }
+    public = {}
+    for tier in TIERS:
+        v = source[tier]
+        check(v["version"] == core["version"] and v["tier"] == tier
+              and v["hardware"] == core["hardware"] and v["complete"]
+              and v["blocked"] == (tier == "Locrian") and not v["download_calls"],
+              "mismatched visual run")
+        entry = keep(v, "version started tier model complete image_count blocked download_calls")
+        entry["hardware"] = core["hardware"]
+        public[tier] = entry
+        if v["blocked"]:
+            check(v["download_blocked"] and not v["image_count"], "visual gate")
+            entry["download_blocked"] = True
+            continue
+        check(v["build"]["encoded"] == v["image_count"] == 8 and not v["build"]["skipped"]
+              and v["profile"]["mode"] == tier and len(v["queries"]["rows"]) == 1,
+              "image or query coverage")
+        entry["fixture_sha256"] = v["fixture_sha256"]
+        entry["profile"] = keep(v["profile"], "mode device precision batch threads")
+        entry["build"] = keep(v["build"], "encoded skipped wall_ms model_load_ms worker_retired")
+        keys = "wall_ms ms rank model_load_ms model_held_at_start worker_retired"
+        entry["queries"] = {"rows": [keep(v["queries"]["rows"][0], keys)]}
+        entry["reference"] = keep(v["reference"], keys)
+        for op in (entry["build"], entry["queries"]["rows"][0], entry["reference"]):
+            check(math.isfinite(op["wall_ms"]) and op["wall_ms"] > 0, "bad visual timing")
+            if tier == "Dorian":
+                check(op["worker_retired"] and entry["profile"]["device"] == "cpu",
+                      "Dorian worker did not retire")
+    check(len({v["fixture_sha256"] for v in public.values() if not v["blocked"]}) == 1
+          and len({v["model"] for v in public.values()}) == 1, "different visual fixtures or models")
+    return public
+
+
+def write_local(out, data, visual_dir):
+    rows, samples = local_core(data)
+    if visual_dir:
+        visual = local_visual(visual_dir, data)
+        for r in rows:
+            v = visual[r["tier"]]
+            r["visual_enabled"] = not v["blocked"]
+            if r["visual_enabled"]:
+                r.update(keep(v["profile"], "device precision batch threads"))
+                r.update(build_ms=v["build"]["wall_ms"],
+                         text_ms=v["queries"]["rows"][0]["wall_ms"],
+                         reference_ms=v["reference"]["wall_ms"])
+        (out / "visual.json").write_text(
+            json.dumps(visual, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
+            encoding="utf8", newline="\n")
+    with (out / "editions.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    summary = dict(version=data["version"], date=data["env"]["started"][:10],
+                   cpu=data["env"]["cpu"], gpu=data["hardware"]["name"],
+                   ram_gib=round(data["env"]["ram_bytes"] / 2**30, 2),
+                   editions=rows, samples=samples)
+    dashboard(out, summary, "edition_local.html")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -535,11 +651,15 @@ def main():
     )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--input", type=Path, help="Saved measurements.json")
+    parser.add_argument("--visual-dir", type=Path,
+                        help="Optional per-tier visual folder or saved visual.json for --input")
     args = parser.parse_args()
     if bool(args.runs) == bool(args.input):
         parser.error("Choose --runs or --input")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    if args.runs and args.visual_dir:
+        parser.error("--visual-dir applies only to --input local-core measurements")
     if args.runs:
         data = collect(args.runs.resolve())
         with (out / "measurements.json").open("x", encoding="utf8", newline="\n") as f:
@@ -547,6 +667,10 @@ def main():
             f.write("\n")
     else:
         data = read(args.input)
+    if data.get("workload") == "local-core":
+        return write_local(out, data, args.visual_dir)
+    if args.visual_dir:
+        parser.error("--visual-dir requires local-core measurements")
     write_files(out, data)
 
 

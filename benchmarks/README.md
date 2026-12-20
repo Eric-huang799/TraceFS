@@ -1,5 +1,38 @@
 # TraceFS 性能实验与复验
 
+## 1.3.0 本机四档实测
+
+在同一台 Windows 电脑上切换软件策略。脚本不改电源计划或处理器亲和性。四个档位各测四轮，每档在每个执行位置出现一次。首次快照、原样复扫和整份恢复使用相同的 128 个 4 KiB 文件，每轮重建临时库。恢复后另做逐字节校验。文件索引查询、归档查询和血缘追溯均预热一次，再取七次中位数。汇总表给出每个档位四轮的中位数。
+
+仅复核已发布数据时，从项目根目录运行下列命令。工具会核对样本、实际线程池配置、文件计数、查询结果与中位数，重建 `dashboard.html`、`editions.csv` 和 `visual.json`。只看文件核心时可省略 `--visual-dir`。
+
+```powershell
+$data = "performance/editions-1.3.0"
+python -B -S -X utf8 -m benchmarks.edition_summary --input "$data/measurements.json" --visual-dir "$data/visual.json" --out work/replay-1.3.0
+```
+
+重新测量需要 Python 3.12、psutil、Windows .NET Framework 的 x64 C# 编译器和 [Rust 索引程序](../disk-rs/README.md) `runtime/tracefs-disk.exe`。脚本临时编译与安装器相同的硬件探测程序，按本机配置解析每个档位，核对桌面和 Agent 的快照并发上限，再按桌面策略调用共享核心计时。若硬件无法启用全部档位，使用 `--tier Dorian` 等命令单独测试可用档位。向下调整过的结果不会记为高档实测。
+
+```powershell
+$out = "work/measure-1.3.0"
+python -B -X utf8 -m benchmarks.edition_core --all --out "$out/core"
+python -B -S -X utf8 -m benchmarks.edition_summary --input "$out/core/measurements.json" --out "$out/core"
+```
+
+视觉测试可选。按[本地推理说明](../docs/local-ai.md)准备好视觉环境和模型，设置 `TRACEFS_VISUAL_PYTHON` 与 `TRACEFS_MODELS`，使用安装了 Pillow 的主解释器。每档单独启动一次，先用 8 张合成图建库，再分别执行一次文字与参考图检索。计时含首屏预览和按策略发生的模型重载。Locrian 仅验证视觉与下载均关闭。
+
+```powershell
+$env:HF_HUB_OFFLINE = "1"
+$env:TRANSFORMERS_OFFLINE = "1"
+foreach ($tier in "Lydian", "Ionian", "Dorian", "Locrian") {
+    python -B -X utf8 -m benchmarks.edition_visual --tier $tier --out "$out/visual/$tier"
+    if ($LASTEXITCODE) { throw "视觉测试失败 $tier" }
+}
+python -B -S -X utf8 -m benchmarks.edition_summary --input "$out/core/measurements.json" --visual-dir "$out/visual" --out "$out/core"
+```
+
+本机不同档位的时间不能直接当成多台不同性能电脑的结果。旧版的 CPU 限制实验另列，避免把电源设置、缓存状态和软件版本的变化混在一起解释。
+
 ## 1.2.0beta1 四档性能与历史版本对照
 
 [报告、测量边界及完整命令](../performance/editions-1.2.0beta1/REPORT.md)提供四档核心与视觉实测、未限 CPU 的对照，以及与 1.1.5beta 同规模的压力测试。仅需重建表格和交互看板时，在项目根目录运行以下命令。该命令只读取已发布数据，输出到新目录，无需切换电源计划或加载模型。

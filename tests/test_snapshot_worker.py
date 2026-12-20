@@ -1,6 +1,7 @@
 """The JSON worker protocol consumed by the C# quick-snapshot front end."""
 import io
 import json
+import os
 import tempfile
 from pathlib import Path
 import unittest
@@ -12,6 +13,18 @@ from tracefs import snapshot_worker
 
 
 class SnapshotWorkerTests(unittest.TestCase):
+    def test_frozen_worker_includes_edition_hardware_probe(self):
+        from winbuild import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp)
+            with patch.object(snapshot, "build_hardware",
+                              return_value=stage / "TraceFS.Hardware.exe"), \
+                    patch.object(snapshot.subprocess, "run") as run:
+                snapshot.build_worker(stage, stage)
+            cmd = run.call_args.args[0]
+            binaries = [cmd[i+1] for i, arg in enumerate(cmd) if arg == "--add-binary"]
+            self.assertIn(str(stage / "TraceFS.Hardware.exe") + os.pathsep + ".", binaries)
+
     def _run(self, source, fake, *, stdin=""):
         out = io.StringIO()
         with patch.object(snapshot_worker, "create_snapshot", fake), \

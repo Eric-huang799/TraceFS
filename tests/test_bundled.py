@@ -6,6 +6,32 @@ from .test_archive import Workspace
 
 
 class BundledCase(Workspace):
+    def test_demo_retries_only_transient_access_errors(self):
+        from tracefs import bundled
+        staged, target = self.base/"staged", self.base/"new-demo"
+        staged.mkdir()
+        with patch.object(Path, "rename", side_effect=[PermissionError(), target]) as move, \
+                patch("time.sleep") as delay:
+            bundled._publish_sample(staged, target)
+            self.assertEqual(move.call_count, 2)
+            delay.assert_called_once()
+        with patch.object(Path, "rename", side_effect=PermissionError()) as move, \
+                patch("time.sleep"):
+            with self.assertRaises(PermissionError):
+                bundled._publish_sample(staged, target)
+            self.assertEqual(move.call_count, 6)
+
+    def test_demo_retry_preserves_a_new_destination(self):
+        from tracefs import bundled
+        staged, target = self.base/"staged", self.base/"new-demo"
+        staged.mkdir()
+        with patch.object(Path, "rename", side_effect=PermissionError()) as move, \
+                patch("time.sleep", side_effect=lambda _: target.mkdir()):
+            with self.assertRaises(FileExistsError):
+                bundled._publish_sample(staged, target)
+            move.assert_called_once()
+        self.assertTrue(staged.is_dir() and target.is_dir())
+
     def test_default_library_is_durable_and_separate_from_samples(self):
         from tracefs.bundled import profile, default_library
         with patch.dict("os.environ", LOCALAPPDATA=str(self.base)):

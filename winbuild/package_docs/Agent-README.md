@@ -10,4 +10,6 @@
 
 MCP 客户端使用程序的绝对路径，参数示例为 `["--folder", "D:\\Project"]`。默认只读，创建快照需要另行授权。手工指定的路径授权由客户端配置控制。安装目录的 `TraceFS.edition.json` 请与程序一起保留。
 
+`cli edition` 返回的 `tier` 表示实际生效的资源档位。Lydix、Ionix、Dorix 和 Locrix 对应 Lydian、Ionian、Dorian 和 Locrian。本地快照分别最多同时处理 4、3、2 和 1 个小文件，超出硬件承载能力时会降低档位。所有档位都保留 SHA-256 校验。
+
 [版本选择](版本选择.md) · [命令行与 MCP](Agent接入.md) · [本地推理](本地推理说明.md) · [一致性与清理](一致性、断电与垃圾回收.md)

@@ -29,6 +29,33 @@ class BackgroundTests(unittest.TestCase):
             time.sleep(.08)
         self.fail(str(state))
 
+    def test_status_retries_transient_read_during_replace(self):
+        path = self.home / "protection-v1" / "state.json"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"active": false}', encoding="utf8")
+        with patch.object(Path, "read_text", side_effect=[
+                PermissionError("sharing violation"), '{"active": false, "cycles": 2}'
+        ]) as read, patch.object(background.time, "sleep") as delay:
+            self.assertEqual(background.status(self.home)["cycles"], 2)
+            self.assertEqual(read.call_count, 2)
+            delay.assert_called_once()
+
+    def test_status_keeps_permanent_read_errors_visible(self):
+        path = self.home / "protection-v1" / "state.json"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"active": false}', encoding="utf8")
+        with patch.object(Path, "read_text", side_effect=PermissionError("denied")) as read, \
+                patch.object(background.time, "sleep") as delay:
+            with self.assertRaises(PermissionError):
+                background.status(self.home)
+            self.assertEqual(read.call_count, 6)
+            self.assertEqual(delay.call_count, 5)
+        path.write_text("[]", encoding="utf8")
+        with patch.object(background.time, "sleep") as delay:
+            with self.assertRaises(ValueError):
+                background.status(self.home)
+            delay.assert_not_called()
+
     def test_separate_worker_and_stale_stop(self):
         (self.src/"file.txt").write_text("modified")
         job=background.start(self.home,self.repo,self.src,120)

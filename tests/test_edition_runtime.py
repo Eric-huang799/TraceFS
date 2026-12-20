@@ -14,6 +14,7 @@ from PIL import Image
 
 from tracefs import edition, visual_demand, visual_install, visual_worker
 from tracefs.visual import VisualSession
+from tracefs.version import VERSION
 from tracefs.visual_profile import choose_device, choose_profile
 
 GIB = 1024**3
@@ -38,10 +39,11 @@ class RuntimeTests(unittest.TestCase):
         for index, (desktop, agent) in enumerate(zip(edition.DESKTOP, edition.AGENT, strict=True)):
             for name in (desktop, agent):
                 with self.subTest(name=name):
-                    self.marker.write_text(json.dumps({"edition": name, "version": "1.2.0beta1"}),
+                    self.marker.write_text(json.dumps({"edition": name, "version": VERSION}),
                                            encoding="utf-8-sig")
                     info = edition.resolve(self.tmp, frozen=True, hardware=hardware())
                     self.assertEqual(info["edition"], name)
+                    self.assertEqual(info["version"], VERSION)
                     self.assertEqual(info["agent"], name == agent)
                     self.assertEqual(info["tier"], desktop)
                     self.assertEqual(info["visual"], index > 0)

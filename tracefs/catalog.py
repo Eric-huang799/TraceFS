@@ -1,7 +1,10 @@
 """A snapshot becomes visible only when its entire manifest commits."""
-from contextlib import contextmanager, nullcontext
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timezone
 import hashlib
+from itertools import chain, islice
 import os
 from pathlib import Path, PurePosixPath
 import sqlite3
@@ -145,13 +148,36 @@ def local_root(repo, directory, label, env):
     return root
 
 
+def _snapshot_workers():
+    from . import edition
+    tier = edition.current()["tier"]
+    ceiling = {"Locrian": 1, "Dorian": 2, "Ionian": 3, "Lydian": 4,
+               "Development": 4}.get(tier, 1)
+    return min(ceiling, os.cpu_count() or 1)
+
+
+def _pending_captures(paths, capture, executor, workers):
+    """Keep a bounded window and consume results in scan order (Python 3.12)."""
+    if executor is None:
+        for path in paths:
+            yield path, None
+        return
+    pending = deque()
+    for path in paths:
+        pending.append((path, executor.submit(capture, path)))
+        if len(pending) >= workers * 2:
+            yield pending.popleft()
+    yield from pending
+
+
 def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observation=None,
              best_effort=False, progress=None, cancel=None, *, _before_commit=None):
     root = local_root(repo, directory, label, env)
     repo_path = Path(repo).resolve()
     excluded = (repo_path,) if repo_path.is_relative_to(root) else ()
     skipped = []
-    created = set()
+    batch = store.CaptureBatch()
+    new_buckets = set()
     done = {"files": 0, "bytes": 0, "last": 0.0}
 
     def report(force=False):
@@ -163,19 +189,18 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
             progress("scan", f"已处理 {done['files']} 个文件，{done['bytes']:,} 字节，"
                              f"跳过 {len(skipped)} 项", done["files"], 0)
 
-    def rows():
-        if progress is not None:
-            progress("scan", "正在扫描目录…", 0, 0)
-        for path in collect.scan(root, best_effort=best_effort, exclude=excluded,
-                                 skipped=skipped, cancel=cancel):
+    def capture(path):
+        return store.capture(repo, path, limit, timed=True, cancel=cancel, batch=batch)
+
+    def process(paths, executor, workers):
+        for path, future in _pending_captures(paths, capture, executor, workers):
             if cancel is not None and cancel.is_set():
                 raise OperationCancelled()
             try:
-                item = (path.relative_to(root).as_posix(),
-                        *store.capture(repo, path, limit, timed=True, cancel=cancel,
-                                       created=created))
+                result = future.result() if future is not None else capture(path)
+                item = (path.relative_to(root).as_posix(), *result)
             except (OSError, ValueError) as exc:
-                if not best_effort:
+                if not best_effort or isinstance(exc, store.ArchiveError):
                     raise
                 name = path.relative_to(root).as_posix()
                 skipped.append((name, ("无法归档：" + str(exc))[:240]))
@@ -186,21 +211,47 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
             yield item
             report()
 
+    def rows():
+        if progress is not None:
+            progress("scan", "正在扫描目录…", 0, 0)
+        paths = iter(collect.scan(root, best_effort=best_effort, exclude=excluded,
+                                  skipped=skipped, cancel=cancel))
+        first = list(islice(paths, 2))
+        workers = _snapshot_workers() if len(first) == 2 else 1
+        pool = ThreadPoolExecutor(workers, thread_name_prefix="tracefs") if workers > 1 else None
+        try:
+            yield from process(chain(first, paths), pool, workers)
+        finally:
+            # Stop workers before the directory barrier or any rollback, even
+            # if an SQL error interrupts a partially consumed generator.
+            if pool is not None:
+                pool.shutdown(wait=True, cancel_futures=True)
+        batch.flush(repo, new_buckets, cancel)
+        if cancel is not None and cancel.is_set():
+            raise OperationCancelled()
+
+    def finish(db, sid, result):
+        if _before_commit is not None:
+            _before_commit(db, sid, result)
+        if cancel is not None and cancel.is_set():
+            raise OperationCancelled()
+
     with maintenance(repo):
         store.clean_temporary(repo)
         try:
-            return publish(repo, str(root), label, env, rows(), observation, skipped=skipped,
-                           _before_commit=_before_commit)
+            with closing(rows()) as entries:
+                return publish(repo, str(root), label, env, entries, observation, skipped=skipped,
+                               _before_commit=finish, _new_buckets=new_buckets)
         except BaseException:
             # The catalog transaction rolled back.  Remove the objects this
             # cancelled/failed snapshot installed so it does not grow the
             # library silently.  The maintenance lock excludes other writers.
-            store.remove_objects(repo, created)
+            store.remove_objects(repo, batch.created)
             raise
 
 
 def publish(repo, root, label, env, rows, observation=None, host_path=None, skipped=None,
-            *, _before_commit=None):
+            *, _before_commit=None, _new_buckets=None):
     """Consume the complete local or remote stream within one catalog transaction."""
     from .record import bind
     with catalog(repo, create=True) as db:
@@ -219,10 +270,15 @@ def publish(repo, root, label, env, rows, observation=None, host_path=None, skip
             name, digest, size, saved = entry[:4]
             mtime_ns = entry[4] if len(entry)==5 else None
             path = PurePosixPath(name)
-            db.execute("""
+            changed = db.execute("""
                 INSERT INTO contents VALUES(?,?,?)
-                ON CONFLICT(sha256) DO UPDATE SET archived=max(archived,excluded.archived)
+                ON CONFLICT(sha256) DO UPDATE SET archived=excluded.archived
+                WHERE contents.archived < excluded.archived
             """, (digest, size, saved))
+            # Include first references to orphan objects from an interrupted
+            # snapshot, even when no file had to be written during this retry.
+            if _new_buckets is not None and saved and changed.rowcount:
+                _new_buckets.add(digest[:2])
             db.execute("INSERT INTO versions VALUES(?,?,?,?,?)",
                        (sid, name, digest,
                         path.name.casefold(), path.suffix[1:].casefold()))

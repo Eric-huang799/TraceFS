@@ -1,12 +1,21 @@
 # TraceFS 本机验证
 
-1.2.0beta1 在 Windows x64 上通过 365 项 Python 测试（含 11 项 Skill 测试）与 39 项 Rust 测试。使用独立样例验证打包的四个搜索来源、后台进程、权限撤销、实验导出和离线校验、PDF 与图片文字识别、WSL 及视觉模型。详见[逐项自检与程序摘要](../performance/self-test-1.2.0beta1.json)。
+## 1.3.0 正式版
 
-四档桌面版在同一台 Windows 11 x64 电脑上按各自策略运行打包自检。四种 Agent 内核分别验证 CLI 档位与下载限制。使用模拟硬件测试内存和显存边界，未覆盖不同型号的低端实机。
+| 检查 | 1.3.0 本机结果 |
+| --- | --- |
+| 自动化测试 | Windows 上 403 项 Python 测试通过，跳过 1 项仅适用于其他平台的测试。39 项 Rust 测试通过 |
+| 桌面程序 | 四档基础自检通过。Lydian 另测离线视觉、语义检索、PDF 和图片 OCR、WSL 恢复 |
+| 快照与内核 | 四个桌面快照工作进程配置、四个 Agent CLI 配置各恢复 25 个文件，逐个核对 SHA-256 |
+| MCP | 受管模式、默认只读模式和显式授权的视觉与快照模式均通过 |
+| 后台保护 | 连续启停 20 次通过。另测临时占用后的恢复、持续拒绝访问和无效状态文件 |
+| 旧版兼容 | 两版交替写入同一测试库，另一版各恢复 131 个文件，三轮均与源文件一致 |
 
-[Windows CI](https://github.com/Eric-huang799/TraceFS/actions/runs/50580543360) 使用发布标签后修正短路径样例的测试代码。365 项中通过 363 项，依赖本机 PDF 和 OCR 环境的 2 项跳过。原发布标签在 Windows 临时目录使用 8.3 短路径时，受管图库测试可能找不到样例索引。可使用完整临时路径，或应用[仅涉及测试的修正](https://github.com/Eric-huang799/TraceFS/commit/ad6c840cec6f9d67f5793cf597798c671e0efc5a)。
+程序未做代码签名。安装前可用 PowerShell 的 `Get-FileHash` 与发布附件 [SHA256.txt](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/SHA256.txt) 核对。
 
-新版扫描了 3,784,436 项，跳过 9,270 项。已有索引缓存时，从启动到首个探测查询返回为 **0.82 秒**，后台重新校准到 **38.19 秒**完成。首次扫描用时 **123.09 秒**。旧版这轮没有复用缓存。 见[本轮四档与压力测试](../performance/editions-1.2.0beta1/REPORT.md)。另附[历史版 1.2.0alpha2 磁盘记录](../performance/disk-1.2.0alpha2.json)。
+[逐项自检与程序摘要](../performance/self-test-1.3.0.json) · [Windows CI](https://github.com/Eric-huang799/TraceFS/actions/workflows/ci.yml) · [下载与校验](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.3.0)
+
+四档在同一台 Windows 11 x64 电脑上运行。安装推荐的显存与内存边界另用模拟值覆盖。可查阅[性能样本和复测方法](../performance/editions-1.3.0/REPORT.md)与[历史版本 1.2.0beta1 自检](../performance/self-test-1.2.0beta1.json)。
 
 在已有相应模型、语言包和发行版的机器上可运行以下自检。测试使用临时样例。`--readers` 需要简体中文 OCR 语言和微软雅黑字体。未配置相关功能时可省略对应参数。
 

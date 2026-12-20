@@ -1,0 +1,18 @@
+{
+  "started": "2026-12-20T08:01:18.161924+00:00",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "logical": 24,
+  "os": "Windows-11-10.0.26300-SP0",
+  "sqlite": "3.45.3",
+  "python": "3.12.7",
+  "physical": 24,
+  "ram_bytes": 33752997888,
+  "repeats": 3,
+  "distro": null,
+  "manifests": {
+    "Windows/many": "2d56b44c3c08329dff68847f198ba94892496e408f989dd86542bc3e7e930538"
+  },
+  "complete": true,
+  "finished": "2026-12-20T08:03:55.669064+00:00",
+  "peak_bytes": 45809664
+}

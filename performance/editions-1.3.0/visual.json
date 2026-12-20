@@ -1,0 +1,188 @@
+{
+  "Lydian": {
+    "version": "1.3.0",
+    "started": "2026-12-20T07:51:24.039578+00:00",
+    "tier": "Lydian",
+    "model": "Qwen3-VL-Embedding-2B",
+    "complete": true,
+    "image_count": 8,
+    "blocked": false,
+    "download_calls": 0,
+    "hardware": {
+      "ram_mib": 32189,
+      "cpu_count": 24,
+      "vram_mib": 16003,
+      "cuda_mib": 16003,
+      "integrated": true,
+      "unknown": false,
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "recommended": "Lydian"
+    },
+    "fixture_sha256": "e2c162ad3d09bc273eae4f9cb9ac0ae8404135d5240075f9626de677a8e2f312",
+    "profile": {
+      "mode": "Lydian",
+      "device": "cuda",
+      "precision": "bf16",
+      "batch": 24,
+      "threads": 6
+    },
+    "build": {
+      "encoded": 8,
+      "skipped": 0,
+      "wall_ms": 13850.603,
+      "model_load_ms": 12169,
+      "worker_retired": false
+    },
+    "queries": {
+      "rows": [
+        {
+          "wall_ms": 121.186,
+          "ms": 45.22,
+          "rank": 1,
+          "model_load_ms": 0,
+          "model_held_at_start": true,
+          "worker_retired": false
+        }
+      ]
+    },
+    "reference": {
+      "wall_ms": 147.299,
+      "ms": 81.09,
+      "rank": 1,
+      "model_load_ms": 0,
+      "model_held_at_start": true,
+      "worker_retired": false
+    }
+  },
+  "Ionian": {
+    "version": "1.3.0",
+    "started": "2026-12-20T07:52:02.570768+00:00",
+    "tier": "Ionian",
+    "model": "Qwen3-VL-Embedding-2B",
+    "complete": true,
+    "image_count": 8,
+    "blocked": false,
+    "download_calls": 0,
+    "hardware": {
+      "ram_mib": 32189,
+      "cpu_count": 24,
+      "vram_mib": 16003,
+      "cuda_mib": 16003,
+      "integrated": true,
+      "unknown": false,
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "recommended": "Lydian"
+    },
+    "fixture_sha256": "e2c162ad3d09bc273eae4f9cb9ac0ae8404135d5240075f9626de677a8e2f312",
+    "profile": {
+      "mode": "Ionian",
+      "device": "cuda",
+      "precision": "fp16",
+      "batch": 8,
+      "threads": 4
+    },
+    "build": {
+      "encoded": 8,
+      "skipped": 0,
+      "wall_ms": 13819.012,
+      "model_load_ms": 12525,
+      "worker_retired": false
+    },
+    "queries": {
+      "rows": [
+        {
+          "wall_ms": 128.799,
+          "ms": 75.91,
+          "rank": 1,
+          "model_load_ms": 0,
+          "model_held_at_start": true,
+          "worker_retired": false
+        }
+      ]
+    },
+    "reference": {
+      "wall_ms": 114.164,
+      "ms": 62.0,
+      "rank": 1,
+      "model_load_ms": 0,
+      "model_held_at_start": true,
+      "worker_retired": false
+    }
+  },
+  "Dorian": {
+    "version": "1.3.0",
+    "started": "2026-12-20T07:52:28.486855+00:00",
+    "tier": "Dorian",
+    "model": "Qwen3-VL-Embedding-2B",
+    "complete": true,
+    "image_count": 8,
+    "blocked": false,
+    "download_calls": 0,
+    "hardware": {
+      "ram_mib": 32189,
+      "cpu_count": 24,
+      "vram_mib": 16003,
+      "cuda_mib": 16003,
+      "integrated": true,
+      "unknown": false,
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "recommended": "Lydian"
+    },
+    "fixture_sha256": "e2c162ad3d09bc273eae4f9cb9ac0ae8404135d5240075f9626de677a8e2f312",
+    "profile": {
+      "mode": "Dorian",
+      "device": "cpu",
+      "precision": "fp32",
+      "batch": 1,
+      "threads": 2
+    },
+    "build": {
+      "encoded": 8,
+      "skipped": 0,
+      "wall_ms": 52068.196,
+      "model_load_ms": 13323,
+      "worker_retired": true
+    },
+    "queries": {
+      "rows": [
+        {
+          "wall_ms": 17731.373,
+          "ms": 15813.1,
+          "rank": 1,
+          "model_load_ms": 15235,
+          "model_held_at_start": false,
+          "worker_retired": true
+        }
+      ]
+    },
+    "reference": {
+      "wall_ms": 16511.076,
+      "ms": 14793.0,
+      "rank": 1,
+      "model_load_ms": 12906,
+      "model_held_at_start": false,
+      "worker_retired": true
+    }
+  },
+  "Locrian": {
+    "version": "1.3.0",
+    "started": "2026-12-20T07:54:05.239079+00:00",
+    "tier": "Locrian",
+    "model": "Qwen3-VL-Embedding-2B",
+    "complete": true,
+    "image_count": 0,
+    "blocked": true,
+    "download_calls": 0,
+    "hardware": {
+      "ram_mib": 32189,
+      "cpu_count": 24,
+      "vram_mib": 16003,
+      "cuda_mib": 16003,
+      "integrated": true,
+      "unknown": false,
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "recommended": "Lydian"
+    },
+    "download_blocked": true
+  }
+}

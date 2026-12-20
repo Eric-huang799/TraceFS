@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 
 from . import catalog, collect, store
@@ -125,17 +124,23 @@ def _restore(db, repo, label, destination, dry_run=False, file=None, expected=No
             out.parent.mkdir(exist_ok=True, parents=True)
             store.reject_links(out)
             store.reject_links(obj)
-            with obj.open("rb") as src, out.open("xb") as dest:
-                shutil.copyfileobj(src, dest, store.BLOCK)
-                dest.flush()
-                os.fsync(dest.fileno())
+            with obj.open("rb") as src:
+                if store.try_native(obj, src, out, row["size"], cancel):
+                    store._sync_file(out)
+                else:
+                    with out.open("xb") as dest:
+                        store.stream(src, dest, cancel)
+                        dest.flush()
+                        os.fsync(dest.fileno())
             if store.sha256(out, cancel=cancel) != row["sha256"]:
                 raise ValueError(f"恢复后校验失败 {row['path']}")
             report["verified"] += 1
         # File data is durable per object above.  Persist the staged directory
         # entries too where the filesystem supports directory flushing.
         for directory in [stage, *(path for path in stage.rglob("*") if path.is_dir())]:
-            store.sync_directory_best_effort(directory)
+            stopped()
+            store.sync_before_commit(directory)
+        stopped()
         store.reject_links(target)
         if target.exists():
             raise ValueError(f"目标已存在 {target}")

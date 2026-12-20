@@ -1,20 +1,20 @@
-# TraceFS 1.2.0beta1 · Windows x64
+# TraceFS 1.3.0 · Windows x64
 
 ## 直接使用
 
 双击 TraceFS.exe。Windows 端需要 Microsoft Edge WebView2 运行时及 .NET Framework 4.8。此版本已在本机 Windows 11 x64 验证。程序未签名，不要求管理员权限。若系统缺少 WebView2，可从 [Microsoft 官方下载页](https://developer.microsoft.com/microsoft-edge/webview2/) 安装 Evergreen Runtime。无需本地 HTTP 服务、Node.js 或额外的 Windows Python 运行时。
 
-前述免安装说明适用于普通检索及归档核心。可选「视觉搜图」可在程序内点击「下载并配置」：先检测本机已有的 Miniconda/Anaconda 环境，没有可用环境时再下载便携运行时与模型；也可按 [本地推理说明](../docs/local-ai.md)手动指定解释器和权重。使用 `--self-test --visual` 复验四张临时生成图片的建库、文字、后缀、参考图、组合检索和放大预览。可加 `--ai` 验证原有本地推理。
+普通检索和归档无需模型。实际运行在 Lydian 或 Ionian 档位时，可在「视觉搜图」中点击「下载并配置」。程序会先检测本机的 Miniconda/Anaconda 环境，没有可用环境时再下载便携运行时与模型。Dorian 仅按需使用本机已有模型，Locrian 关闭视觉检索。手动指定解释器和权重的步骤见[本地推理说明](../docs/local-ai.md)。使用 `--self-test --visual` 复验四张临时生成图片的建库、文字、后缀、参考图、组合检索和放大预览。可加 `--ai` 验证原有本地推理。
 
 ## 九个 Windows x64 安装包
 
-先按下方步骤编译四个程序并核对实测记录。桌面和 Agent 构建会编译并嵌入同一份硬件探测程序。生成源码包和更新 Skill 校验值后，将源码包复制到单独的安装器输出目录。
+先按下方步骤编译四个程序并核对实测记录。桌面主程序、Agent 和右键快照工作进程都会嵌入硬件探测程序，以便按同一套规则确定实际档位。生成源码包和更新 Skill 校验值后，将源码包复制到单独的安装器输出目录。
 
 ```powershell
 python -B -m winbuild.package_release --update-skill-pin
 New-Item -ItemType Directory -Force work/editions | Out-Null
-Copy-Item work/release/TraceFS-1.2.0beta1-source.zip work/editions/
-python -B -m winbuild.release_editions --out work/editions --source work/editions/TraceFS-1.2.0beta1-source.zip
+Copy-Item work/release/TraceFS-1.3.0-source.zip work/editions/
+python -B -m winbuild.release_editions --out work/editions --source work/editions/TraceFS-1.3.0-source.zip
 ```
 
 最后一步校验四个程序的版本及自检摘要，试装八个档位，检查 Auto 与八个固定安装包内嵌的文件和错档提示，生成发布校验清单。对外发布 `work/editions` 中的九个 EXE、源码包与校验清单。旧的便携 ZIP 留作中间产物。详见[版本选择](../docs/editions.md)。
@@ -30,14 +30,14 @@ python -B -m winbuild.release_editions --out work/editions --source work/edition
 - `winbuild/Shell.cs` 负责顶层窗口、文件选择、剪贴板、窗口控制、WebView2 渲染和本地通信。窗口只加载随包页面。
 - `winbuild/studio.py` 通过匿名管道连接窗口与 Python，先前的 Tk 窗口及其拖放组件均未打进本版 EXE。
 - `tracefs/semantic/native.py` 在独立进程中加载随包的推理扩展和本地模型。仅使用图文推理和向量编码，未启用工具调用、联网下载或音频功能。
-- `tracefs/workbench.py` 管理库选择、筛选、排序、文件预览及一次性恢复预检。原有 SHA-256、SQLite、WSL 采集器和恢复校验沿用旧项目。
+- `tracefs/workbench.py` 管理库选择、筛选、排序、文件预览及一次性恢复预检。`tracefs/catalog.py` 按实际档位限制本地快照并发数，由协调线程提交 SQLite 清单。`tracefs/store.py` 逐对象校验与刷盘，并在提交前合并目录刷新。`tracefs/native_copy.py` 为 Windows 归档和恢复提供无缓冲写入，详见[一致性与中断处理](../docs/reliability.md)。
 - 旧版兼容入口为 `python -m tracefs.desktop`，旧构建脚本为 `winbuild/build.py`。
 
 ## 从源码构建
 
 先检查 `runtime/tracefs-disk.exe`。重建 Rust 子进程的方法见 [全磁盘说明](../disk-rs/README.md)。Git 仓库和源码压缩包均只提供该组件的源码，Windows 便携版已包含子进程。
 
-在 Windows x64 项目根目录运行以下 PowerShell 命令。本次使用 Python 3.12.7、PyInstaller 6.18.0、Pillow 11.3.0、系统 .NET Framework 64 位编译器和 WebView2 SDK 1.0.3537.50。
+在 Windows x64 项目根目录运行以下 PowerShell 命令。构建示例使用 Python 3.12、PyInstaller 6.18.0、Pillow 11.3.0、系统 .NET Framework 64 位编译器和 WebView2 SDK 1.0.3537.50。
 
 ```powershell
 python -m pip install PyInstaller==6.18.0 Pillow==11.3.0 numpy
@@ -47,7 +47,7 @@ python -B -m winbuild.compile_ui
 
 输出为 `work\studio\TraceFS.exe`。首次构建会从 NuGet 获取指定版本 WebView2 SDK，并核对 SHA-256。已下载时可指定 `--sdk 路径\文件.nupkg`。添加 `--host-only` 只编译原生宿主和复制前端资源，随后运行 `python -B -m winbuild.studio`。修改前端后重新执行构建命令更新资源。
 
-右键快照使用另一个窗口程序，构建命令为：
+单独构建右键快照的窗口程序和工作进程。
 
 ```powershell
 python -B -m winbuild.snapshot
@@ -71,7 +71,7 @@ python -m venv work\agent-env
 
 ### 发布打包
 
-在全部 EXE 都已生成、且工作树干净时，从项目根目录运行：
+全部 EXE 生成且工作树干净后，在项目根目录运行打包命令。
 
 ```powershell
 python -B -m winbuild.package_release
@@ -83,7 +83,7 @@ python -B -m winbuild.package_release
 
 ## 复查
 
-源码构建可用 `python -B -m winbuild.prepare_native --wheel 文件路径` 离线解出固定版本的扩展，程序核验 wheel 和二进制的 SHA-256。打包程序不会重分发模型。可在「视觉搜图」中点击「下载并配置」：程序先检测本机已有的 Miniconda/Anaconda 环境并优先复用，没有可用环境时再下载便携运行时与模型；也可手动将 `models` 与生成的 EXE 放在一起，或指定 `TRACEFS_MODELS` 为模型目录的绝对路径。用 `--self-test --ai` 增加真实图片推理、查询、版本选择与重复索引检查，可叠加 `--wsl Ubuntu-24.04`。
+源码构建可用 `python -B -m winbuild.prepare_native --wheel 文件路径` 离线解出固定版本的扩展，程序核验 wheel 和二进制的 SHA-256。打包程序不会重分发模型。可将本地模型目录 `models` 与生成的 EXE 放在一起，或指定 `TRACEFS_MODELS` 为模型目录的绝对路径。支持视觉检索时，用 `--self-test --ai` 增加真实图片推理、查询、版本选择与重复索引检查，可叠加 `--wsl Ubuntu-24.04`。
 
 ```powershell
 python -B -m unittest discover

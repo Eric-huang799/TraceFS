@@ -1,17 +1,19 @@
-# TraceFS 1.2.0 Beta 1 版本选择
+# TraceFS 1.3.0 正式版 · 版本选择
 
-**拿不准就用 [**Auto**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Auto-win-x64.exe)。** 这一个安装器内含全部八档。选择「桌面版」或「Agent 内核」后会按本机配置给出建议。已经知道要用哪一档，可以直接下载下表中的安装器。直装包固定所选版本。两种方式都会在安装非推荐档位前要求单独确认。
+不确定选哪一档时，下载 [**Auto 自动安装器**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Auto-win-x64.exe)。它内含全部八档。选择「桌面版」或「Agent 内核」后，安装器会检测本机硬件并推荐档位。已确定档位时，可直接下载下表中的安装包。两种方式都会在安装非推荐档位前要求单独确认。
 
-| 电脑 | 桌面版 | 仅 Agent 内核 | 视觉策略 |
-| --- | --- | --- | --- |
-| 高性能独显，显存 8 GiB 起 | [**Lydian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Lydian-win-x64.exe) | [**Lydix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Lydix-win-x64.exe) | 支持预热、驻留和较大批次 |
-| 中低配独显，显存 4 至不足 8 GiB | [**Ionian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Ionian-win-x64.exe) | [**Ionix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Ionix-win-x64.exe) | 按需加载，缩小批次，空闲释放 |
-| 核显轻薄本或显存不足 4 GiB | [**Dorian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Dorian-win-x64.exe) | [**Dorix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Dorix-win-x64.exe) | 仅用本地已有模型，CPU 单张处理 |
-| 低内存或旧电脑 | [**Locrian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Locrian-win-x64.exe) | [**Locrix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Locrix-win-x64.exe) | 关闭视觉与模型下载，保留搜索、快照、追溯和 MCP |
+| 电脑 | 桌面版 | 仅 Agent 内核 | 快照并发上限 | 视觉策略 |
+| --- | --- | --- | ---: | --- |
+| 高性能独显，显存 8 GiB 起 | [**Lydian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Lydian-win-x64.exe) | [**Lydix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Lydix-win-x64.exe) | 4 | 支持预热、驻留和较大批次 |
+| 中低配独显，显存 4 至不足 8 GiB | [**Ionian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Ionian-win-x64.exe) | [**Ionix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Ionix-win-x64.exe) | 3 | 按需加载，缩小批次，空闲释放 |
+| 核显轻薄本或显存不足 4 GiB | [**Dorian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Dorian-win-x64.exe) | [**Dorix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Dorix-win-x64.exe) | 2 | 仅用本地已有模型，CPU 单张处理 |
+| 低内存或旧电脑 | [**Locrian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Locrian-win-x64.exe) | [**Locrix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Locrix-win-x64.exe) | 1 | 关闭视觉与模型下载，保留搜索、快照、追溯和 MCP |
+
+快照并发上限指同一次本地快照中同时处理的文件数，取决于实际生效的档位和逻辑处理器数。大于 1 MiB 的文件每次只处理一个。所有档位都保留 SHA-256 回读校验。
 
 ## 安装与更换版本
 
-九个安装器都面向 Windows x64，离线安装到当前用户可写的新目录，需要 .NET Framework 4.8。桌面版另需 WebView2。程序未签名。可从 [GitHub 发布页](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1) 下载 `SHA256.txt`，用 PowerShell 的 `Get-FileHash` 核对所选文件。
+九个安装器都面向 Windows x64，可离线安装到当前用户可写的新目录，需要 .NET Framework 4.8。桌面版另需 WebView2。程序未签名。安装前可从 [1.3.0 发布页](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.3.0) 下载 [SHA256.txt](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/SHA256.txt)，用 PowerShell 的 `Get-FileHash` 核对所选文件。
 
 安装完成后，桌面版双击 `TraceFS.exe`，内核版在安装目录的 PowerShell 中运行 `.\TraceFS-Agent.exe cli --help`。两者都可运行 `.\TraceFS-Agent.exe cli edition` 查看所选版本、建议版本、实际资源档位及下载权限。Agent 内核采用和桌面版相同的运行策略，`tier` 对应左侧桌面版名称。
 

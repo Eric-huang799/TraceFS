@@ -8,6 +8,7 @@ import tempfile
 
 from tracefs.version import VERSION
 from winbuild.compile_ui import make_icon
+from winbuild.hardware_build import build as build_hardware
 from winbuild.version_resource import resource
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,8 @@ def build_worker(target, stage):
            "--noconfirm", "--noupx", "--name", name, "--paths", str(ROOT),
            "--specpath", str(stage), "--workpath", str(stage / "work"),
            "--distpath", str(target), "--version-file", str(resource(stage, name)),
-           "--icon", str(icon)]
+           "--icon", str(icon),
+           "--add-binary", str(build_hardware(stage)) + os.pathsep + "."]
     for mod in ("torch", "transformers", "numpy", "IPython", "pandas", "scipy",
                 "pytest", "tkinter", "matplotlib", "PIL", "jupyter", "notebook",
                 "sklearn", "PyQt5", "PyQt6", "PySide6", "mcp", "anyio", "pydantic",

@@ -1,6 +1,8 @@
-# TraceFS 命令行
+# TraceFS 1.3.0 命令行
 
-## 1.2.0beta1 搜索与保护
+以下命令在源码根目录用 Python 3.12 运行。使用桌面版或 Agent 安装包时，可在安装目录中执行 `.\TraceFS-Agent.exe cli --help` 查看支持的命令和授权方式。详见 [Agent 接入](agent.md)。
+
+## 搜索与保护
 
 可按需读取 [PDF 与图片文字](pdf-ocr.md)，也可[迁移实验材料与对比环境](reproduce.md)。以下命令通过相同的本机用户配置启动、查询和停止单个独立保护进程。用现有库测试，源目录须与库互不包含。关闭终端后继续运行，注销或重启后停止。
 
@@ -34,7 +36,7 @@ python -m tracefs --repo $repo check-run V2 L07
 python -m tracefs --repo $repo protect 'D:\Sample' --max-mib 64 --minutes 30
 ```
 
-使用 Python 3.12。下列命令从源码根目录运行。示例脚本只在手动运行时创建自己的工作目录。
+本地快照默认只保存不超过 64 MiB 的文件内容。超过上限的文件仍计算 SHA-256 并记入清单，仅凭摘要无法恢复文件。Windows 处理达到 16 MiB 的普通本地文件时，归档和恢复会尝试无缓冲写入，不支持时从头按常规方式复制。写入和校验故障会中止快照，`--best-effort` 也不会忽略这些故障。详见[提交顺序与中断处理](reliability.md)。
 
 ## 命令行演示
 

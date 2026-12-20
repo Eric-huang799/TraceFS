@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The current authoritative build is v1.1.5beta. The previous v1.1.4 release is kept for rollback; security fixes target the current build.
+Security fixes target the current stable release, v1.3.0. Earlier releases remain available for rollback.
 
 ## Reporting a vulnerability
 

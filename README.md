@@ -2,33 +2,38 @@
 
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
-[![已公开版本](https://img.shields.io/badge/release-v1.2.0beta1-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1)
-[![测试](https://img.shields.io/badge/tests-365%20passing-2ea043)](docs/verification.md)
-[![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1)
+[![已公开版本](https://img.shields.io/badge/release-v1.3.0-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.3.0)
+[![Windows Python 测试](https://img.shields.io/badge/tests-403%20passing-2ea043)](docs/verification.md)
+[![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.3.0)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](docs/cli.md)
 [![Rust](https://img.shields.io/badge/Rust-disk%20index-000000?logo=rust&logoColor=white)](disk-rs/README.md)
 [![MCP](https://img.shields.io/badge/MCP-stdio-blueviolet)](docs/agent.md)
 [![本地模型](https://img.shields.io/badge/AI-local%20%C2%B7%20offline-2ea043)](docs/local-ai.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**[下载 TraceFS 1.2.0 Beta 1 自动推荐安装器](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Auto-win-x64.exe)** · [全部安装包、源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1) · [上一版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
+**[下载 TraceFS 1.3.0 正式版 自动推荐安装器](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Auto-win-x64.exe)** · [全部安装包、源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.3.0) · [上一版 v1.2.0beta1](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1)
 
 ## 选择下载
 
-[**Auto**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Auto-win-x64.exe) 先检查本机配置，支持桌面和纯 Agent 两种安装方式。也可直接选择以下八个安装器之一。安装非推荐档位需要确认。桌面版附带 Agent，纯内核版支持 MCP 和 CLI。
+[**Auto**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Auto-win-x64.exe) 先检查本机配置，支持桌面和纯 Agent 两种安装方式。也可直接选择以下八个安装器之一。安装非推荐档位需要确认。桌面版附带 Agent，纯内核版支持 MCP 和 CLI。
 
-| 电脑 | 桌面版 | 仅 Agent 内核 | 视觉策略 |
-| --- | --- | --- | --- |
-| 高性能独显，显存 8 GiB 起 | [**Lydian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Lydian-win-x64.exe) | [**Lydix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Lydix-win-x64.exe) | 支持预热、驻留和较大批次 |
-| 中低配独显，显存 4 至不足 8 GiB | [**Ionian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Ionian-win-x64.exe) | [**Ionix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Ionix-win-x64.exe) | 按需加载，缩小批次，空闲释放 |
-| 核显轻薄本或显存不足 4 GiB | [**Dorian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Dorian-win-x64.exe) | [**Dorix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Dorix-win-x64.exe) | 仅用本地已有模型，CPU 单张处理 |
-| 低内存或旧电脑 | [**Locrian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Locrian-win-x64.exe) | [**Locrix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Locrix-win-x64.exe) | 关闭视觉与模型下载，保留搜索、快照、追溯和 MCP |
+| 电脑 | 桌面版 | 仅 Agent 内核 | 快照并发上限 | 视觉策略 |
+| --- | --- | --- | ---: | --- |
+| 高性能独显，显存 8 GiB 起 | [**Lydian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Lydian-win-x64.exe) | [**Lydix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Lydix-win-x64.exe) | 4 | 支持预热、驻留和较大批次 |
+| 中低配独显，显存 4 至不足 8 GiB | [**Ionian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Ionian-win-x64.exe) | [**Ionix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Ionix-win-x64.exe) | 3 | 按需加载，缩小批次，空闲释放 |
+| 核显轻薄本或显存不足 4 GiB | [**Dorian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Dorian-win-x64.exe) | [**Dorix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Dorix-win-x64.exe) | 2 | 仅用本地已有模型，CPU 单张处理 |
+| 低内存或旧电脑 | [**Locrian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Locrian-win-x64.exe) | [**Locrix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/TraceFS-1.3.0-Locrix-win-x64.exe) | 1 | 关闭视觉与模型下载，保留搜索、快照、追溯和 MCP |
 
 Lydian 与 Ionian 的实际运行策略允许按需下载 Qwen，Dorian 与 Locrian 及对应内核关闭下载窗口和接口。安装包均不含模型。实际资源不足时自动降低上限，详见[档位规则](docs/editions.md)。
 
-本版加入 Ctrl+K 统一搜索、PDF 和图片文字识别、快照对比、文件历史与血缘、后台自动保护和保留策略、实验材料导出与校验、环境比对、限时授权及撤销。建议先使用独立测试库。详见[使用说明](winbuild/package_docs/使用说明.md)、[命令行](docs/cli.md)、[受管 MCP](docs/agent.md)和[本机测试记录](performance/self-test-1.2.0beta1.json)。
+## 1.3.0 正式版更新
 
-本地、单用户、离线的实验文件追溯工具：找得到、能恢复、Agent 默认只读。
+- **更快的小文件快照**。按生效档位并发处理最多 4、3、2 或 1 个文件，每个目录集中刷盘。大于 1 MiB 的文件一次处理一个。
+- **大文件复制**。Windows 上达到 16 MiB 的普通本地文件在归档和恢复时尝试无缓冲写入。设备不支持时自动重试常规复制。默认单文件归档上限仍为 64 MiB，超出时只记录摘要。
+- **后台保护**。Windows 正在替换状态文件时，遇到短暂的读取冲突会稍后重试。持续访问失败会明确报错。首次创建示例库也会重试临时占用的目录，遇到已有目标会停止。
+- **校验与恢复**。保留每个新对象的刷盘与 SHA-256 回读校验。一份快照在一个事务里提交，恢复内容全部校验通过后才发布目标目录。已验证与 1.2.0beta1 读写同一测试库。
+
+[性能数据](#性能) · [写入与取消机制](docs/reliability.md) · [使用说明](winbuild/package_docs/使用说明.md) · [命令行](docs/cli.md) · [受管 MCP](docs/agent.md)
 
 ## 30 秒看懂
 
@@ -145,56 +150,67 @@ flowchart TB
 
 ## 性能
 
-### 1.2.0beta1 四档实测
+### 1.3.0 与 1.2.0beta1 配对实测
 
-同一台 Core Ultra 9 275HX、RTX 5080 Laptop GPU 电脑，接通交流电。四档分别设置 Windows 最大处理器状态和测试进程可用逻辑处理器数。百分比表示 CPU 策略上限，无法换算成整机瓦数。显卡驱动不支持读取可调功耗上限，测试仅读取整卡功耗，未修改 GPU 设置。
+**512 个不同小文件的首次快照从 4.60 秒变为 1.65 秒，耗时减少64.25%。** 两版在同一台电脑、同一磁盘卷上交替运行。每个场景预热一轮，另测四轮取中位数。小文件每个 4 KiB，大文件每次一个。负值表示用时减少，正值表示用时增加。
 
-| 桌面版 / 内核 | CPU 上限 · 可用逻辑处理器 | 首次快照 | 整份恢复 | 8 张图片冷建库 | 文字搜图 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Lydian / Lydix | 100% · 24 | 1.08 s | 0.48 s | 13.11 s | 0.094 s |
-| Ionian / Ionix | 80% · 12 | 1.62 s | 0.95 s | 29.84 s | 0.326 s |
-| Dorian / Dorix | 65% · 8 | 1.68 s | 0.95 s | 115.57 s | 35.479 s |
-| Locrian / Locrix | 45% · 4 | 1.74 s | 1.01 s | 关闭 | 关闭 |
+| 操作 | 1.2.0beta1 | 1.3.0 | 耗时变化 |
+| --- | ---: | ---: | ---: |
+| 512 个小文件首次快照 | 4,604.59 ms | 1,646.31 ms | -64.25% |
+| 原样重扫 512 个文件 | 1,081.77 ms | 621.15 ms | -42.58% |
+| 512 个文件，32 份不同内容 | 1,297.61 ms | 722.22 ms | -44.34% |
+| 2 MiB 归档 | 52.00 ms | 55.94 ms | +7.57% |
+| 2 MiB 恢复 | 25.90 ms | 27.38 ms | +5.71% |
+| 8 MiB 归档 | 63.56 ms | 69.21 ms | +8.88% |
+| 16 MiB 归档 | 76.78 ms | 79.27 ms | +3.25% |
+| 32 MiB 归档 | 103.09 ms | 103.75 ms | +0.64% |
+| 64 MiB 归档 | 153.75 ms | 144.52 ms | -6.00% |
+| 64 MiB 恢复 | 145.09 ms | 117.41 ms | -19.08% |
 
-每档用相同的 128 个 4 KiB 文件，交替测试 3 轮取中位数。视觉使用相同的 8 张合成图单轮测试，冷建库包含进程和模型启动，随后计时一次文字检索。四档共享文件核心，内核名称表示对应策略。所有结果来自同一台电脑，无法代表独立核显或老旧设备。
+首轮配对中，8 MiB 归档与 2 MiB 恢复分别变慢 8.77% 和 5.46%。上表使用第二次配对结果，完整报告保留两次原始记录。
 
-### 与 1.1.5beta 的历史记录对照
+另测 **4,096 个不同的 4 KiB 文件**，1.3.0 首次快照 **9.63 秒**，原样重扫 **2.55 秒**，整份恢复 **23.85 秒**。三轮均独立核对了所有恢复文件。
 
-| 场景 | 测试规模 | 1.1.5beta | 1.2.0beta1 |
-| --- | --- | ---: | ---: |
-| 全盘首次扫描 | 系统盘约 378 万项 | 56.94 s | 123.09 s |
-| 文件查询 | 扩展名 PNG，7 次中位数 | 10.11 ms | 9.34 ms |
-| 归档 / 恢复 | 4,096 × 4 KiB，3 轮中位数 | 44.26 / 31.04 s | 41.38 / 36.65 s |
-| 归档 / 恢复 | 20,000 × 4 KiB，单轮 | 253.10 / 172.37 s | 234.48 / 199.15 s |
-| 去重归档 | 20,000 份文件，1,000 份内容 | 65.23 s | 79.51 s |
-| 版本建库 / 摘要反查 | 100 万条记录 | 81.22 s / 36 μs | 54.67 s / 20.5 μs |
-| 追溯 / 比较上游 | 10 万次运行，20 万条边 | 5.66 / 12.65 s | 4.22 / 9.26 s |
-| 视觉建库 / 文字查询 | 1,024 张，模型已载入 | 24.48 张/秒 / 38.78 ms | 23.58 张/秒 / 60.07 ms |
-| 向量首次读取 / 缓存查询 | 100 万 × 2,048 维 | 59.89 s / 793.25 ms | 14.71 s / 605.49 ms |
+### 四档文件操作
 
-新版扫描了 3,784,436 项，跳过 9,270 项。已有索引缓存时，从启动到首个探测查询返回为 **0.82 秒**，后台重新校准到 **38.19 秒**完成。首次扫描用时 **123.09 秒**。旧版这轮没有复用缓存。
+每档在同一台电脑上处理相同的 128 个 4 KiB 文件，交替运行四轮取中位数。时间单位为毫秒。每轮查询预热一次，取七次中位数。桌面和内核共享文件处理代码，测量使用桌面策略，另行核对内核的并发上限。
 
-Dorian 分块模式另测了 100 万条，首次读取及排序 13.14 秒，复查 12.05 秒，查询进程峰值 424 MiB。两次均重新读取向量，不与全缓存热查询比较。
+| 桌面版 / 内核 | 快照并发上限 | 首次快照 | 原样重扫 | 整份恢复 | 文件查询 | 归档查询 | 上游追溯 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lydian / Lydix | 4 | 317.7 | 89.8 | 486.7 | 1.107 | 0.375 | 1.910 |
+| Ionian / Ionix | 3 | 360.6 | 94.5 | 480.0 | 1.109 | 0.361 | 1.901 |
+| Dorian / Dorix | 2 | 630.6 | 99.7 | 512.6 | 1.108 | 0.368 | 1.914 |
+| Locrian / Locrix | 1 | 754.5 | 112.2 | 487.7 | 1.170 | 0.371 | 1.889 |
 
-通用压力测试使用原始平衡电源方案。两版采集日期、系统盘内容、系统缓存、功耗及后台负载可能不同。表中变化描述两次本机记录，不能单独归因于软件改动。
+### 离线视觉
 
-[完整报告与复测方法](performance/editions-1.2.0beta1/REPORT.md) · [下载离线交互看板](https://github.com/Eric-huang799/TraceFS/raw/refs/heads/main/performance/editions-1.2.0beta1/dashboard.html) · [四档 CSV](performance/editions-1.2.0beta1/editions.csv) · [历史对照 CSV](performance/editions-1.2.0beta1/history.csv) · [上一版报告](performance/final-2026-12-19/REPORT.md)
+| 档位 | 运行方式 | 批次上限 / 线程 | 8 张图片冷建库 | 文字搜图 | 参考图搜图 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Lydian | CUDA BF16 | 24 / 6 | 13.85 s | 0.121 s | 0.147 s |
+| Ionian | CUDA FP16 | 8 / 4 | 13.82 s | 0.129 s | 0.114 s |
+| Dorian | CPU FP32 | 1 / 2 | 52.07 s | 17.731 s | 16.511 s |
+| Locrian | 视觉及下载已关闭 | — | — | — | — |
 
-## 验证与认证
+本机已有 Qwen3-VL-Embedding-2B，测试期间未下载模型。每档用相同的 8 张合成图单轮测试，冷建库包含模型启动，两次检索包含首屏预览。Dorian 每次处理完即释放模型，后续查询包含重新加载时间。Locrian 只验证关闭状态。
 
-| 验证项 | 1.2.0beta1 结果 |
+Windows 11 x64，Core Ultra 9 275HX（24 个逻辑处理器），31.4 GiB 物理内存，RTX 5080 Laptop GPU（约 16 GiB 显存），Python 3.12.7，SQLite 3.45.3。 本轮未调整电源计划、处理器亲和性或显卡功耗。四档数据展示软件策略的差别，无法推算其他电脑的实际速度。Dorian 使用本机 CPU，未测核显推理。
+
+[完整报告和复测步骤](performance/editions-1.3.0/REPORT.md) · [下载离线交互看板](https://github.com/Eric-huang799/TraceFS/raw/refs/heads/main/performance/editions-1.3.0/dashboard.html) · [四档 CSV](performance/editions-1.3.0/editions.csv) · [配对原始数据](performance/editions-1.3.0/storage.json) · [历史限频与压力测试](performance/editions-1.2.0beta1/REPORT.md)
+
+## 验证与发布
+
+| 检查 | 1.3.0 本机结果 |
 | --- | --- |
-| 自动化测试 | 本机 365 项 Python 测试（含 11 项 Skill）与 39 项 Rust 测试全部通过。独立源码包 354 项通过 |
-| 桌面与内核 | 同一台电脑四档桌面自检、八档 CLI 档位校验通过。另测 Lydian 离线搜图、图片 OCR、PDF 和 WSL |
-| Agent / MCP | 只读访问、显式快照授权、视觉检索和受管撤销验证通过 |
-| 发布校验 | 九个安装器全部校验，八档试装通过。九个安装器、配套源码与校验清单共 11 个附件逐一核对 SHA-256 |
-| GitHub Actions | [Windows 测试](https://github.com/Eric-huang799/TraceFS/actions/runs/50580543360)运行 365 项，363 项通过、2 项可选 PDF / OCR 测试跳过。本机已覆盖这两项 |
-| 静态检查 | [CodeQL](https://github.com/Eric-huang799/TraceFS/actions/runs/50580543403) 与 [OpenSSF Scorecard 工作流](https://github.com/Eric-huang799/TraceFS/actions/runs/50580543474) 运行通过 |
-| 许可证 | MIT，程序未签名 |
+| 自动化测试 | Windows 上 403 项 Python 测试通过，跳过 1 项仅适用于其他平台的测试。39 项 Rust 测试通过 |
+| 桌面程序 | 四档基础自检通过。Lydian 另测离线视觉、语义检索、PDF 和图片 OCR、WSL 恢复 |
+| 快照与内核 | 四个桌面快照工作进程配置、四个 Agent CLI 配置各恢复 25 个文件，逐个核对 SHA-256 |
+| MCP | 受管模式、默认只读模式和显式授权的视觉与快照模式均通过 |
+| 后台保护 | 连续启停 20 次通过。另测临时占用后的恢复、持续拒绝访问和无效状态文件 |
+| 旧版兼容 | 两版交替写入同一测试库，另一版各恢复 131 个文件，三轮均与源文件一致 |
 
-发布标签后的测试修正仅涉及 Windows 短路径样例。详见[验证记录](docs/verification.md)和[桌面程序摘要](performance/self-test-1.2.0beta1.json)。
+程序未做代码签名。安装前可用 PowerShell 的 `Get-FileHash` 与发布附件 [SHA256.txt](https://github.com/Eric-huang799/TraceFS/releases/download/v1.3.0/SHA256.txt) 核对。
 
-[下载与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1) · [性能实测](docs/performance.md)
+[验证步骤](docs/verification.md) · [逐项自检与程序摘要](performance/self-test-1.3.0.json) · [Windows CI](https://github.com/Eric-huang799/TraceFS/actions/workflows/ci.yml) · [下载与校验](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.3.0)
 
 ## 项目结构
 

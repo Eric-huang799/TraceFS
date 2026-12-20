@@ -1,4 +1,4 @@
-# TraceFS 1.2.0beta1 · 本地视觉搜图和运行追溯
+# TraceFS 1.3.0 · 本地视觉搜图和运行追溯
 
 Windows x64。下文下载操作仅适用于实际运行在 Lydian 或 Ionian 策略的桌面版与对应 Agent 内核。Dorian 与 Dorix 仅按需加载本地已有模型。Locrian 与 Locrix 关闭视觉。手动选择较高档位仍受可用硬件限制。
 
