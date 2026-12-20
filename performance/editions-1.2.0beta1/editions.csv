@@ -1,0 +1,5 @@
+﻿tier,agent,ac,cores,first_ms,restore_ms,dedupe_ms,archive_query_ms,disk_query_ms,lineage_ms,core_peak_mib,device,precision,batch,threads,build_s,text_s,reference_s,rss_mib,board_peak_w,vram_peak_mib
+Lydian,Lydix,100,24,1080.074,477.831,100.897,0.36,1.049,1.867,37.77,cuda,bf16,24,6,13.113917,0.094321,0.167117,4686.96,56.286,5185.5
+Ionian,Ionix,80,12,1622.125,953.2,253.79,1.05,2.5,4.79,52.87,cuda,fp16,8,4,29.843024,0.326255,0.223159,8871.27,48.057,5185.5
+Dorian,Dorix,65,8,1677.535,950.03,244.955,0.952,2.547,4.707,52.82,cpu,fp32,1,2,115.569332,35.479441,35.476017,12945.28,9.222,454.4
+Locrian,Locrix,45,4,1739.294,1007.027,240.781,0.934,2.393,4.655,52.84,,,,,,,,,,

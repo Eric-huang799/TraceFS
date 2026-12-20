@@ -1,5 +1,13 @@
 # TraceFS 性能实验与复验
 
+## 1.2.0beta1 四档性能与历史版本对照
+
+[报告、测量边界及完整命令](../performance/editions-1.2.0beta1/REPORT.md)提供四档核心与视觉实测、未限 CPU 的对照，以及与 1.1.5beta 同规模的压力测试。仅需重建表格和交互看板时，在项目根目录运行以下命令。该命令只读取已发布数据，输出到新目录，无需切换电源计划或加载模型。
+
+```powershell
+python -B -m benchmarks.edition_summary --input performance/editions-1.2.0beta1/measurements.json --out work/report-1.2.0beta1
+```
+
 ## 全库视觉检索
 
 先按 [本地推理说明](../docs/local-ai.md) 准备 Python 环境和本地模型。以下实验只使用临时测试数据。前两项加载真实模型，最后一项只测 SQLite 和向量排序。发布前的记录见 `performance/visual-2.3.json`。原始计时文件保留开发阶段的编号与程序摘要。公开版的程序摘要见 Release 附件中的 SHA256.txt。

@@ -145,38 +145,56 @@ flowchart TB
 
 ## 性能
 
-2026-12-19 在锁定功耗后的最终版本实测（TraceFS 1.1.5beta，核心提交 `f520f36`，RTX 5080 Laptop GPU）：
+### 1.2.0beta1 四档实测
 
-| 场景 | 规模 | 结果 |
-| --- | --- | --- |
-| 全盘元数据索引（Rust） | 3,792,191 个条目 | 新 profile 完整扫描 **56.94 s**；`ext:png` 查询 **10.1 ms** |
-| 归档快照 | 4,096 × 4 KiB / 20,000 × 4 KiB | 首次 **44.26 s** / **253.10 s**；整份恢复 **31.04 s** / **172.37 s** |
-| 内容去重 | 20,000 个文件、1,000 份不同内容 | 首次 **65.23 s**，约为相同文件数唯一内容用量的 **1/4** |
-| 版本检索 | 1,000,000 条版本记录 | 建库 **81.2 s**；按 SHA-256 反查 **0.036 ms** |
-| 数据血缘 | 100,000 次运行、200,000 条边 | 上游查询 **5.66 s**；两节点上游比较 **12.65 s** |
-| 视觉检索 | 1,024 张图；Qwen3-VL-Embedding-2B | 自适应 `batch=24`，建库 **24.48 张/秒**；查询 **38.8 ms**；top-1 **7/8** |
-| 向量评分 | 1,000,000 个 2048 维向量 | 矩阵 **7,812.5 MiB**；首次读取 **59.89 s**；温查询 **793.25 ms** |
+同一台 Core Ultra 9 275HX、RTX 5080 Laptop GPU 电脑，接通交流电。四档分别设置 Windows 最大处理器状态和测试进程可用逻辑处理器数。百分比表示 CPU 策略上限，无法换算成整机瓦数。显卡驱动不支持读取可调功耗上限，测试仅读取整卡功耗，未修改 GPU 设置。
 
-完整方法、标准套件 3 轮/压力测试单轮口径、原始 CSV/JSON、图表和限制见[最终性能测试报告](performance/final-2026-12-19/REPORT.md) 与[汇总数据](performance/final-2026-12-19/summary.csv)。实际速度取决于硬件、图片尺寸和模型加载状态；当前版本会按显存自动选择视觉编码 batch 和预处理线程，本机自动档位为 `batch=24`，调度与 OOM 回退规则见[本地推理说明](docs/local-ai.md)。
+| 桌面版 / 内核 | CPU 上限 · 可用逻辑处理器 | 首次快照 | 整份恢复 | 8 张图片冷建库 | 文字搜图 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lydian / Lydix | 100% · 24 | 1.08 s | 0.48 s | 13.11 s | 0.094 s |
+| Ionian / Ionix | 80% · 12 | 1.62 s | 0.95 s | 29.84 s | 0.326 s |
+| Dorian / Dorix | 65% · 8 | 1.68 s | 0.95 s | 115.57 s | 35.479 s |
+| Locrian / Locrix | 45% · 4 | 1.74 s | 1.01 s | 关闭 | 关闭 |
+
+每档用相同的 128 个 4 KiB 文件，交替测试 3 轮取中位数。视觉使用相同的 8 张合成图单轮测试，冷建库包含进程和模型启动，随后计时一次文字检索。四档共享文件核心，内核名称表示对应策略。所有结果来自同一台电脑，无法代表独立核显或老旧设备。
+
+### 与 1.1.5beta 的历史记录对照
+
+| 场景 | 测试规模 | 1.1.5beta | 1.2.0beta1 |
+| --- | --- | ---: | ---: |
+| 全盘首次扫描 | 系统盘约 378 万项 | 56.94 s | 123.09 s |
+| 文件查询 | 扩展名 PNG，7 次中位数 | 10.11 ms | 9.34 ms |
+| 归档 / 恢复 | 4,096 × 4 KiB，3 轮中位数 | 44.26 / 31.04 s | 41.38 / 36.65 s |
+| 归档 / 恢复 | 20,000 × 4 KiB，单轮 | 253.10 / 172.37 s | 234.48 / 199.15 s |
+| 去重归档 | 20,000 份文件，1,000 份内容 | 65.23 s | 79.51 s |
+| 版本建库 / 摘要反查 | 100 万条记录 | 81.22 s / 36 μs | 54.67 s / 20.5 μs |
+| 追溯 / 比较上游 | 10 万次运行，20 万条边 | 5.66 / 12.65 s | 4.22 / 9.26 s |
+| 视觉建库 / 文字查询 | 1,024 张，模型已载入 | 24.48 张/秒 / 38.78 ms | 23.58 张/秒 / 60.07 ms |
+| 向量首次读取 / 缓存查询 | 100 万 × 2,048 维 | 59.89 s / 793.25 ms | 14.71 s / 605.49 ms |
+
+新版扫描了 3,784,436 项，跳过 9,270 项。已有索引缓存时，从启动到首个探测查询返回为 **0.82 秒**，后台重新校准到 **38.19 秒**完成。首次扫描用时 **123.09 秒**。旧版这轮没有复用缓存。
+
+Dorian 分块模式另测了 100 万条，首次读取及排序 13.14 秒，复查 12.05 秒，查询进程峰值 424 MiB。两次均重新读取向量，不与全缓存热查询比较。
+
+通用压力测试使用原始平衡电源方案。两版采集日期、系统盘内容、系统缓存、功耗及后台负载可能不同。表中变化描述两次本机记录，不能单独归因于软件改动。
+
+[完整报告与复测方法](performance/editions-1.2.0beta1/REPORT.md) · [下载离线交互看板](https://github.com/Eric-huang799/TraceFS/raw/refs/heads/main/performance/editions-1.2.0beta1/dashboard.html) · [四档 CSV](performance/editions-1.2.0beta1/editions.csv) · [历史对照 CSV](performance/editions-1.2.0beta1/history.csv) · [上一版报告](performance/final-2026-12-19/REPORT.md)
 
 ## 验证与认证
 
-下表保留公开版 v1.1.5beta 的历史验证数据。完整命令、环境与结果见[验证记录](docs/verification.md)，原始数据见[自检记录](performance/self-test-1.1.5beta.json)。
-
-| 验证项 | 当前结果 |
+| 验证项 | 1.2.0beta1 结果 |
 | --- | --- |
-| 自动化测试 | 216 项通过（206 核心 + 10 Skill） |
-| 桌面自检 | 版本、全盘搜索、后缀过滤、反查恢复、MCP 开关通过 |
-| AI / 视觉自检 | 文字、参考图、组合查询、WebP 筛选、模型加载与释放通过 |
-| Agent / MCP | 4 个查询工具 10 项检查通过；开启快照授权后 5 个工具 10 项检查通过 |
-| 右键快照 | C# 原生进度、隐藏 Worker、JSON 协议、取消、错误、注册卸载通过 |
-| 发布校验 | 4 个 EXE 的版本与 SHA-256 已核对，便携包和源码包均生成校验值 |
-| GitHub Actions CI | Windows runner 上 216 项测试通过（`.github/workflows/ci.yml`） |
-| CodeQL | Python 静态分析工作流已运行并通过（`.github/workflows/codeql.yml`） |
-| OpenSSF Scorecard | 每周安全评分工作流已运行并发布结果（`.github/workflows/scorecard.yml`） |
-| 许可证 | MIT（见 `LICENSE`） |
+| 自动化测试 | 本机 365 项 Python 测试（含 11 项 Skill）与 39 项 Rust 测试全部通过。独立源码包 354 项通过 |
+| 桌面与内核 | 同一台电脑四档桌面自检、八档 CLI 档位校验通过。另测 Lydian 离线搜图、图片 OCR、PDF 和 WSL |
+| Agent / MCP | 只读访问、显式快照授权、视觉检索和受管撤销验证通过 |
+| 发布校验 | 九个安装器全部校验，八档试装通过。九个安装器、配套源码与校验清单共 11 个附件逐一核对 SHA-256 |
+| GitHub Actions | [Windows 测试](https://github.com/Eric-huang799/TraceFS/actions/runs/50580543360)运行 365 项，363 项通过、2 项可选 PDF / OCR 测试跳过。本机已覆盖这两项 |
+| 静态检查 | [CodeQL](https://github.com/Eric-huang799/TraceFS/actions/runs/50580543403) 与 [OpenSSF Scorecard 工作流](https://github.com/Eric-huang799/TraceFS/actions/runs/50580543474) 运行通过 |
+| 许可证 | MIT，程序未签名 |
 
-[下载与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1) · [验证记录](docs/verification.md) · [性能实测](docs/performance.md)
+发布标签后的测试修正仅涉及 Windows 短路径样例。详见[验证记录](docs/verification.md)和[桌面程序摘要](performance/self-test-1.2.0beta1.json)。
+
+[下载与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1) · [性能实测](docs/performance.md)
 
 ## 项目结构
 

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>TraceFS · 四档性能实测</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #152942; --muted: #50657b; --border: #dce4ec; --blue: #155ebe;
+  --bg: #f5f8fb; --paper: white;
+  font: 15px/1.65 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  color: var(--ink); background: var(--bg); font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p, figure { margin: 0 }
+body { padding-bottom: 36px }
+main, .brand, footer { width: min(1120px,92%); margin: auto }
+header { background: var(--paper); border-bottom: 1px solid var(--border) }
+.brand, .spread, .toolbar, .brand strong, .actions { display: flex; align-items: center; gap: 12px }
+.brand, .spread, .toolbar { justify-content: space-between; flex-wrap: wrap }
+.brand { padding: 15px 0 }
+.brand strong { font-size: 19px; letter-spacing: -.35px; gap: 9px }
+.brand span, footer, p, small { color: var(--muted) }
+.brand span, footer, small { font-size: 13px }
+a { color: var(--blue); text-decoration: none }
+a:hover { text-decoration: underline }
+a:focus-visible, button:focus-visible { outline: 3px solid #e8992b; outline-offset: 3px }
+h1 { font-size: clamp(28px,4.6vw,42px); line-height: 1.25; letter-spacing: -.04em }
+h2 { font-size: 23px }
+h3 { font-weight: 600; font-size: 16px }
+button { font: inherit; color: inherit; cursor: pointer; background: transparent; border: 0; padding: 0 }
+.intro { margin: 34px 0 20px }
+.intro p { margin-top: 10px; max-width: 75ch }
+.system { display: flex; flex-wrap: wrap; gap: 8px 25px; font-size: 13px; margin-bottom: 32px }
+.system span { overflow-wrap: anywhere }
+.system b { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 8px }
+.toolbar { margin: 20px 0 14px }
+.actions { border: 1px solid var(--border); background: #e8eef5; border-radius: 10px; padding: 4px; gap: 3px }
+.actions button { border-radius: 7px; padding: 6px 19px; color: var(--muted); font-weight: 600 }
+.actions [aria-pressed=true] { color: var(--blue); background: white; box-shadow: 0 1px 4px #14244216 }
+#all { font-size: 14px; color: var(--blue); padding: 4px 2px }
+#all[aria-pressed=true] { color: var(--muted) }
+#tiers, #metrics { display: grid; gap: 14px; grid-template-columns: repeat(4,minmax(0,1fr)) }
+.tier, figure, .sheet { background: var(--paper); border-radius: 12px; border: 1px solid var(--border) }
+.tier { padding: 13px 16px; text-align: left; line-height: 1.55 }
+.tier[aria-pressed=true] { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone) }
+.tier[aria-pressed=false] { background: transparent }
+.tier:hover { background: #edf4fb }
+.tier strong { font-size: 18px }
+.tier strong::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px;
+  border-radius: 50%; background: var(--tone) }
+.tier[aria-pressed=false] strong::before { background: transparent; border: 1px solid var(--muted) }
+.tier small { display: block; margin-top: 3px; overflow-wrap: anywhere }
+.tier .profile { color: var(--ink); margin-top: 9px }
+.context { font-size: 13px; margin: 10px 0 26px }
+#method { margin: 3px 0 17px; font-size: 14px }
+#metrics { grid-template-columns: repeat(2,minmax(0,1fr)) }
+figure { padding: 18px 22px; break-inside: avoid }
+figcaption { margin-bottom: 11px }
+figcaption small { font-weight: 400 }
+.bar-row { display: grid; grid-template-columns: 71px minmax(0,1fr) minmax(84px,auto);
+  align-items: center; gap: 9px; font-size: 14px; line-height: 2.15 }
+.bar-row b { font-weight: 600; text-align: right }
+.rail { background: #eaf0f6; height: 10px; border-radius: 3px; overflow: hidden }
+.bar { height: 100%; background: var(--tone); display: block; border-radius: inherit }
+.empty .rail { background: transparent }
+.empty b { font-weight: normal; color: var(--muted) }
+.reading { margin: 13px 0; font-size: 13px }
+#history, #paired { border-top: 1px solid var(--border); margin-top: 36px; padding-top: 26px }
+#paired p { margin: 5px 0 15px; font-size: 14px }
+#history p { margin: 5px 0 15px; font-size: 14px }
+.sheet { overflow: hidden }
+table { border-collapse: collapse; width: 100%; font-size: 14px }
+th, td { text-align: left; padding: 14px 16px; vertical-align: top; overflow-wrap: anywhere }
+thead { color: var(--muted); background: #edf2f8 }
+tbody tr { border-top: 1px solid var(--border); break-inside: avoid }
+tbody th { width: 25% }
+tbody th small { display: block; font-weight: 400 }
+.numeric { text-align: right; white-space: nowrap }
+tbody td:last-child { width: 30%; color: var(--muted) }
+.pos { color: #08715f }
+.neg { color: #a74d11 }
+.delta { font-weight: 600 }
+footer { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 14px }
+@media (max-width: 900px) {
+  #tiers { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  figure { padding: 16px }
+  .bar-row { grid-template-columns: 59px minmax(0,1fr) minmax(74px,auto); gap: 7px }
+  th, td { padding: 11px 10px }
+}
+@media (max-width: 740px) {
+  #metrics { grid-template-columns: minmax(0,1fr) }
+  #tiers, #metrics { gap: 10px }
+  .tier { padding: 11px }
+  .tier strong { font-size: 16px }
+  .brand { gap: 6px }
+  .intro { margin-top: 25px }
+  .system { display: grid; margin-bottom: 22px; gap: 4px }
+  .toolbar { gap: 6px }
+  .actions button { padding: 6px 13px }
+  table, tbody, tbody th { display: block; width: 100% }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  tbody tr { display: grid; gap: 10px 7px; padding: 15px; grid-template-columns: repeat(3,minmax(0,1fr)) }
+  tbody tr:first-child { border-top: 0 }
+  th, td { padding: 0 }
+  tbody th, tbody td:last-child { grid-column: 1/-1; width: 100% }
+  td.numeric { white-space: normal; text-align: left }
+  td.numeric::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; font-weight: 400 }
+}
+@media print {
+  :root { font-size: 12px; background: white; print-color-adjust: exact }
+  main, .brand, footer { width: 100% }
+  a, #all, .actions button[aria-pressed=false] { display: none }
+  .intro { margin: 12px 0 }
+  .sheet { overflow: visible }
+  #history { break-before: page }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <strong><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <rect width="28" height="28" rx="7" fill="#156be1"/>
+      <path d="M3 18L14 13L25 18L14 23Z" fill="#8ec9ff"/>
+      <path d="M3 14L14 9L25 14L14 19Z" fill="#c0e4ff"/>
+      <path d="M3 10L14 5L25 10L14 15Z" fill="white"/>
+    </svg>TraceFS</strong>
+    <span id="stamp"></span>
+  </div>
+</header>
+<main>
+  <noscript>请在浏览器中允许本地 JavaScript 以查看离线数据。</noscript>
+  <div class="intro">
+    <div class="spread"><h1>四档性能实测</h1><a href="#history">查看历史对比 ↓</a></div>
+    <p>在同一台电脑上调整处理器限制，模拟四档运行条件。结果仅描述这台电脑在各组限制下的表现，实际设备还会受到显卡、散热和存储性能的影响。</p>
+  </div>
+  <div class="system" id="machine" aria-label="测试环境"></div>
+  <div class="toolbar">
+    <div role="group" aria-label="测试类型" class="actions">
+      <button id="core" aria-pressed="true" aria-controls="results">共用核心</button>
+      <button id="visual" aria-pressed="false" aria-controls="results">视觉检索</button>
+    </div>
+    <div><small>点击单看，可再选其他档位　</small><button id="all" aria-pressed="true">全部档位</button></div>
+  </div>
+  <div id="tiers" role="group" aria-label="筛选桌面版与对应的 Agent 内核"></div>
+  <p class="context">AC 为接通交流电时 Windows 设置的 CPU 最大处理器状态，百分比表示状态上限，不代表功耗瓦数。逻辑处理器数量表示测试进程可用的数量。各档下方列出对应的 Agent 内核名称。</p>
+  <section id="results" aria-labelledby="title">
+    <div class="spread"><h2 id="title"></h2><small id="count" aria-live="polite"></small></div>
+    <p id="method"></p>
+    <div id="metrics"></div>
+    <p class="reading" id="reading"></p>
+  </section>
+  <section id="paired" aria-labelledby="control-title" hidden>
+    <h2 id="control-title">同一档位，解除 CPU 限制后</h2>
+    <p>两档分别在原始平衡电源方案下重测，恢复全部 24 个逻辑处理器。模型策略与样本不变，均为单次测量。下表独立于上方筛选。</p>
+    <div class="sheet">
+      <table aria-label="CPU 限制与原始方案对照">
+        <thead><tr><th scope="col">视觉策略</th><th scope="col" class="numeric">处理器上限</th><th scope="col" class="numeric">8 张冷建库</th><th scope="col" class="numeric">文字搜索</th><th scope="col">参考图搜索</th></tr></thead>
+        <tbody id="controlRows"></tbody>
+      </table>
+    </div>
+  </section>
+  <section id="history" aria-labelledby="historical-title">
+    <div class="spread"><h2 id="historical-title">历史对比 · 1.1.5beta 与 1.2.0beta1</h2><a href="#results">返回档位实测 ↑</a></div>
+    <p id="cache"></p>
+    <p>以下记录按测试项目对照，独立于上方档位筛选。负载、硬件限制和缓存状态可能不同，差异无法直接归因于版本更新。</p>
+    <div class="sheet">
+      <table aria-label="历史与本次实测对比">
+        <thead><tr><th scope="col">项目与负载</th><th class="numeric" scope="col">历史</th><th class="numeric" scope="col">本次</th><th class="numeric" scope="col">相对变化</th><th scope="col">比较说明</th></tr></thead>
+        <tbody id="comparisons"></tbody>
+      </table>
+    </div>
+    <p id="stream"></p>
+    <p>相对变化按（本次值 − 历史值）÷ 历史值计算。正号表示数值上升，负号表示下降。耗时通常越低越好，具体方向见各行。任一值缺失或历史值为零时不计算百分比。</p>
+  </section>
+</main>
+<footer class="spread"><span>TraceFS · 离线性能报告</span><span>数据已随页面提供，可断网查看。</span></footer>
+<script type="application/json" id="payload">{"version": "1.2.0beta1", "date": "2026-12-20", "cpu": "Intel(R) Core(TM) Ultra 9 275HX", "gpu": "NVIDIA GeForce RTX 5080 Laptop GPU", "ram_gib": 31.43, "editions": [{"tier": "Lydian", "agent": "Lydix", "ac": 100, "cores": 24, "first_ms": 1080.074, "restore_ms": 477.831, "dedupe_ms": 100.897, "archive_query_ms": 0.36, "disk_query_ms": 1.049, "lineage_ms": 1.867, "core_peak_mib": 37.77, "visual": {"device": "cuda", "precision": "bf16", "batch": 24, "threads": 6, "build_s": 13.113917, "text_s": 0.094321, "reference_s": 0.167117, "rss_mib": 4686.96, "board_peak_w": 56.286, "vram_peak_mib": 5185.5}}, {"tier": "Ionian", "agent": "Ionix", "ac": 80, "cores": 12, "first_ms": 1622.125, "restore_ms": 953.2, "dedupe_ms": 253.79, "archive_query_ms": 1.05, "disk_query_ms": 2.5, "lineage_ms": 4.79, "core_peak_mib": 52.87, "visual": {"device": "cuda", "precision": "fp16", "batch": 8, "threads": 4, "build_s": 29.843024, "text_s": 0.326255, "reference_s": 0.223159, "rss_mib": 8871.27, "board_peak_w": 48.057, "vram_peak_mib": 5185.5}}, {"tier": "Dorian", "agent": "Dorix", "ac": 65, "cores": 8, "first_ms": 1677.535, "restore_ms": 950.03, "dedupe_ms": 244.955, "archive_query_ms": 0.952, "disk_query_ms": 2.547, "lineage_ms": 4.707, "core_peak_mib": 52.82, "visual": {"device": "cpu", "precision": "fp32", "batch": 1, "threads": 2, "build_s": 115.569332, "text_s": 35.479441, "reference_s": 35.476017, "rss_mib": 12945.28, "board_peak_w": 9.222, "vram_peak_mib": 454.4}}, {"tier": "Locrian", "agent": "Locrix", "ac": 45, "cores": 4, "first_ms": 1739.294, "restore_ms": 1007.027, "dedupe_ms": 240.781, "archive_query_ms": 0.934, "disk_query_ms": 2.393, "lineage_ms": 4.655, "core_peak_mib": 52.84, "visual": null}], "native": {"Ionian": {"device": "cuda", "precision": "fp16", "batch": 8, "threads": 4, "build_s": 13.284721, "text_s": 0.13071, "reference_s": 0.112898, "rss_mib": 8443.58, "board_peak_w": 55.556, "vram_peak_mib": 5137.7}, "Dorian": {"device": "cpu", "precision": "fp32", "batch": 1, "threads": 2, "build_s": 48.652152, "text_s": 13.926923, "reference_s": 15.282976, "rss_mib": 13005.02, "board_peak_w": 15.236, "vram_peak_mib": 406.6}}, "cache_s": 0.821592, "calibration_s": 38.190540999999996, "stream_s": 13.14058, "stream_rss": 424.38671875, "history": [{"label": "全盘首次扫描", "workload": "系统盘元数据", "old": 56.940357, "current": 123.093595, "unit": "秒", "note": "条目和系统缓存有变化，新版生成持久缓存", "higher": false}, {"label": "按扩展名搜索", "workload": "ext:png", "old": 10.105, "current": 9.343, "unit": "毫秒", "note": "完整扫描后预热 1 次，测 7 次", "higher": false}, {"label": "首次快照", "workload": "4,096 × 4 KiB", "old": 44.2552687, "current": 41.3763097, "unit": "秒", "note": "固定样本，3 轮中位数", "higher": false}, {"label": "整份恢复", "workload": "4,096 × 4 KiB", "old": 31.0402903, "current": 36.6483019, "unit": "秒", "note": "固定样本，3 轮中位数", "higher": false}, {"label": "首次快照", "workload": "20,000 × 4 KiB", "old": 253.104214, "current": 234.480494, "unit": "秒", "note": "全部内容唯一，单轮", "higher": false}, {"label": "整份恢复", "workload": "20,000 × 4 KiB", "old": 172.36639, "current": 199.152675, "unit": "秒", "note": "全部内容唯一，单轮", "higher": false}, {"label": "去重快照", "workload": "20,000 份文件，1,000 份内容", "old": 65.231887, "current": 79.5115, "unit": "秒", "note": "仅写入 1,000 个内容对象", "higher": false}, {"label": "版本建库", "workload": "100 万条", "old": 81.2223235, "current": 54.6715082, "unit": "秒", "note": "模拟版本元数据，单次", "higher": false}, {"label": "摘要反查", "workload": "100 万条", "old": 36.0, "current": 20.5, "unit": "微秒", "note": "数据库已打开，101 次中位数", "higher": false}, {"label": "上游追溯", "workload": "10 万次运行，20 万条边", "old": 5.6619, "current": 4.218603, "unit": "秒", "note": "3 次中位数", "higher": false}, {"label": "比较上游", "workload": "相邻的两个输出", "old": 12.649711, "current": 9.25951, "unit": "秒", "note": "3 次中位数", "higher": false}, {"label": "视觉建库", "workload": "1,024 张，480 × 352", "old": 24.483, "current": 23.578, "unit": "张/秒", "note": "通用自动策略，已加载模型", "higher": true}, {"label": "文字搜图", "workload": "1,024 张，8 道题", "old": 38.78, "current": 60.07, "unit": "毫秒", "note": "通用自动策略，不含首屏缩略图", "higher": false}, {"label": "文字首位命中", "workload": "同一组 8 道题", "old": 7, "current": 7, "unit": "/8", "note": "仅适用于这组样本", "higher": true}, {"label": "向量首次读取", "workload": "100 万 × 2,048 维", "old": 59.89126, "current": 14.70556, "unit": "秒", "note": "全缓存，含候选读取和排序", "higher": false}, {"label": "向量缓存查询", "workload": "100 万 × 2,048 维", "old": 793.246, "current": 605.489, "unit": "毫秒", "note": "同一矩阵上 7 次中位数", "higher": false}]}</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const report = JSON.parse(el("payload").textContent);
+const rows = report.editions;
+const colors = ["#245ecc", "#09826f", "#7754bf", "#ad6319"];
+const present = Number.isFinite;
+const safe = value => String(value ?? "未测").replace(/[&<>"']/g, c =>
+  ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
+const fmt = value => !present(value) ? "未测" :
+  value !== 0 && Math.abs(value) < 0.001 ? value.toPrecision(3) :
+  value.toLocaleString("zh-CN", {maximumFractionDigits: 3});
+const valueWith = (value, unit) => present(value) ? fmt(value) + " " + safe(unit || "") : "未测";
+const metrics = {
+  core: [
+    ["首次快照", "first_ms", "毫秒"], ["原样重扫与去重", "dedupe_ms", "毫秒"],
+    ["整份恢复与内置校验", "restore_ms", "毫秒"], ["本地文件索引查询", "disk_query_ms", "毫秒"],
+    ["上游血缘追溯", "lineage_ms", "毫秒"], ["进程树 RSS 峰值", "core_peak_mib", "MiB"]
+  ],
+  visual: [
+    ["冷启动建库", "build_s", "秒"], ["文字搜图", "text_s", "秒"],
+    ["以图搜图", "reference_s", "秒"], ["进程树 RSS 峰值", "rss_mib", "MiB"],
+    ["整卡功耗峰值", "board_peak_w", "瓦"], ["整卡已用显存峰值", "vram_peak_mib", "MiB"]
+  ]
+};
+let mode = "core";
+let selected = new Set(rows.map((_, i) => i));
+const allSelected = () => selected.size === rows.length;
+const press = (node, on) => node.setAttribute("aria-pressed", String(on));
+const disabled = row => row.tier === "Locrian" && !row.visual;
+
+function changeSelection(index) {
+  if (index === undefined) selected = new Set(rows.map((_, i) => i));
+  else if (allSelected()) selected = new Set([index]);
+  else if (!selected.has(index)) selected.add(index);
+  else if (selected.size > 1) selected.delete(index);
+  else selected = new Set(rows.map((_, i) => i));
+  render();
+}
+
+function profile(row) {
+  if (disabled(row)) return "视觉功能关闭";
+  const v = row.visual;
+  if (!v) return "视觉数据未测";
+  return safe(v.device?.toUpperCase()) + " · " + safe(v.precision?.toUpperCase()) +
+    "<br>批量上限 " + fmt(v.batch) + " · 线程 " + fmt(v.threads);
+}
+
+function chart([label, key, unit]) {
+  const values = rows.map(row => (mode === "core" ? row : row.visual)?.[key]);
+  const max = Math.max(0, ...values.filter(present));
+  const lines = rows.map((row, i) => {
+    if (!selected.has(i)) return "";
+    const value = values[i], available = present(value);
+    const width = available && max > 0 ? Math.max(0, value / max * 100) : 0;
+    const text = available ? fmt(value) : mode === "visual" && disabled(row) ? "已关闭" : "未测";
+    return '<div class="bar-row' + (available ? "" : " empty") + '"><span>' + safe(row.tier) +
+      '</span><span class="rail" aria-hidden="true"><span class="bar" style="--tone:' + colors[i] +
+      ';width:' + width + '%"></span></span><b>' + text + '</b></div>';
+  }).join("");
+  return '<figure><figcaption class="spread"><h3>' + label + '</h3><small>' + unit +
+    '</small></figcaption>' + lines + '</figure>';
+}
+
+function render() {
+  const core = mode === "core";
+  el("paired").hidden = core;
+  press(el("core"), core);
+  press(el("visual"), !core);
+  press(el("all"), allSelected());
+  rows.forEach((row, i) => {
+    const button = el("tiers").children[i];
+    press(button, selected.has(i));
+    button.innerHTML = '<strong>' + safe(row.tier) + '</strong><small>Agent · ' + safe(row.agent) +
+      '</small><small>AC ' + fmt(row.ac) + '% · ' + fmt(row.cores) + ' 逻辑核</small>' +
+      (core ? "" : '<small class="profile">' + profile(row) + '</small>');
+  });
+  el("title").textContent = core ? "文件与追溯" : "图片建库与检索";
+  el("count").textContent = (core ? "三轮中位数" : "单轮实测") + " · 已选 " + selected.size + " 档";
+  el("method").textContent = core
+    ? "每轮使用同一批 128 个各 4 KiB 的唯一文件。四档共享快照、去重、恢复、索引和血缘逻辑。索引查询与血缘追溯先预热，再取七次的中位数。"
+    : "使用 8 张 480 × 352 像素图片。建库含工作进程和模型冷启动，随后分别用文字和参考图检索一次。结果包含各档实际加载与释放模型的开销。";
+  el("metrics").innerHTML = metrics[mode].map(chart).join("");
+  el("reading").textContent = "各图独立从零起算，以该指标全部档位中的最大实测值为满格。筛选时保留原比例。RSS 为进程树采样值，共享内存页可能重复计入。" +
+    (core ? "恢复后还逐字节比对文件内容，这部分耗时单独核验。" :
+      "整卡功耗与显存峰值为显卡整体采样值，包括其他进程的占用。Locrian 关闭视觉功能，不计入图表比例。");
+}
+
+function historical(row) {
+  const {old, current, unit, higher} = row;
+  const valid = present(old) && present(current) && old !== 0;
+  const delta = valid ? (current - old) / old * 100 : null;
+  const sign = delta > 0 ? "+" : "";
+  const style = !valid || delta === 0 ? "" : (delta > 0) === higher ? " pos" : " neg";
+  const change = valid ? sign + fmt(delta) + "%" : "—";
+  return '<tr><th scope="row">' + safe(row.label) + '<small>' + safe(row.workload || "") +
+    '</small><small>' + (higher ? "越高越好" : "越低越好") + '</small></th>' +
+    '<td class="numeric" data-label="历史">' + valueWith(old, unit) + '</td>' +
+    '<td class="numeric" data-label="本次">' + valueWith(current, unit) + '</td>' +
+    '<td class="numeric delta' + style + '" data-label="相对变化">' + change + '</td>' +
+    '<td>' + safe(row.note || "—") + '</td></tr>';
+}
+
+document.title = "TraceFS " + report.version + " · 四档性能实测";
+el("cache").textContent = "新版复用索引缓存，首个查询在 " + fmt(report.cache_s) +
+  " 秒时返回，后台重新校准在 " + fmt(report.calibration_s) + " 秒时完成。表内首次扫描从空索引开始。";
+el("stream").textContent = "Dorian 每次按 512 行读取向量。100 万条向量首次检索用时 " + fmt(report.stream_s) +
+  " 秒，查询工作集峰值 " + fmt(report.stream_rss) + " MiB。每次都需重新读取向量，不能直接对照全缓存热查询。";
+el("controlRows").innerHTML = Object.entries(report.native).map(([tier,native]) => {
+  const limited = rows.find(row => row.tier === tier);
+  return [limited.visual,native].map((v,i) =>
+    '<tr><th scope="row">' + safe(tier) + (i ? ' · 原始' : ' · 受限') + '</th>' +
+    '<td class="numeric" data-label="处理器上限">' + (i ? '100%' : fmt(limited.ac) + '%') + '</td>' +
+    '<td class="numeric" data-label="8 张冷建库">' + valueWith(v.build_s,"秒") + '</td>' +
+    '<td class="numeric" data-label="文字搜索">' + valueWith(v.text_s,"秒") + '</td>' +
+    '<td>参考图 ' + valueWith(v.reference_s,"秒") + '</td></tr>').join("");
+}).join("");
+el("stamp").textContent = report.version + "　/　" + report.date;
+el("machine").innerHTML = '<span><b>CPU</b>' + safe(report.cpu) + '</span><span><b>GPU</b>' +
+  safe(report.gpu) + '</span><span><b>内存</b>' + valueWith(report.ram_gib, "GiB") + '</span>';
+rows.forEach((row, i) => {
+  const button = document.createElement("button");
+  button.className = "tier";
+  button.style.setProperty("--tone", colors[i]);
+  button.setAttribute("aria-controls", "results");
+  button.onclick = () => changeSelection(i);
+  el("tiers").appendChild(button);
+});
+el("all").onclick = () => changeSelection();
+["core", "visual"].forEach(id => el(id).onclick = () => { mode = id; render(); });
+el("comparisons").innerHTML = report.history.length ? report.history.map(historical).join("") :
+  '<tr><td colspan="5">尚无可对照的历史数据。</td></tr>';
+render();
+</script>
+</body>
+</html>
