@@ -52,6 +52,51 @@ def parser():
                       help="跳过链接、无法读取或采集时变化的项目，适合整盘快照")
     info = commands.add_parser("info", help="查看快照统计")
     info.add_argument("label")
+    diff = commands.add_parser("diff", help="比较两个快照的相对路径和内容变化")
+    diff.add_argument("before")
+    diff.add_argument("after")
+    diff.add_argument("--kind", choices=["added", "removed", "modified", "moved"], default="")
+    timeline = commands.add_parser("history", help="按快照、源目录和相对路径查看文件历史")
+    timeline.add_argument("label")
+    timeline.add_argument("path", help="快照内相对路径，使用 / 分隔")
+    for view in (diff, timeline):
+        view.add_argument("--offset", type=int, default=0)
+        view.add_argument("--limit", type=int, default=100, help="每页条数，范围 1–1000")
+    health = commands.add_parser("health", help="校验归档库数据库和所有被引用的归档对象")
+    health.add_argument("--limit", type=int, default=100, help="最多列出多少项异常，不限制检查范围")
+    ready = commands.add_parser("check-run", help="检查已登记的运行是否有完整的脚本、输入和配置")
+    ready.add_argument("label")
+    ready.add_argument("run")
+    for name in ("compare-env","export-run"):
+        op=commands.add_parser(name, help="比对运行环境" if name=="compare-env" else "导出已核验的实验材料")
+        op.add_argument("label")
+        op.add_argument("run")
+        if name=="compare-env":
+            op.add_argument("--against", help="候选环境清单 JSON，默认比对当前解释器")
+        else:
+            op.add_argument("--to", required=True, help="新建目录")
+    verify=commands.add_parser("verify-bundle", help="离线核对导出的复现材料")
+    verify.add_argument("directory")
+    verify.add_argument("--sha256", help="原始清单的 SHA-256")
+    bg = commands.add_parser("background", help="管理当前用户的后台保护")
+    bg.add_argument("action", choices=["start","status","stop"])
+    bg.add_argument("directory", nargs="?")
+    bg.add_argument("--minutes", type=int, default=30)
+    bg.add_argument("--max-mib", type=int, default=64)
+    bg.add_argument("--keep", type=int, default=0, help="只清理加入保留策略的自动快照，默认不清理")
+    protect = commands.add_parser("protect", help="本地目录有变化才创建快照，默认执行一次")
+    protect.add_argument("directory")
+    protect.add_argument("--max-mib", type=int, default=64)
+    protect.add_argument("--keep", type=int, default=0, help="保留最近 N 份加入策略的自动快照，默认不清理")
+    protect.add_argument("--minutes", type=int, help="已有库定时保护的间隔（1–1440 分钟），Ctrl+C 停止")
+    docs = commands.add_parser("grep", help="按字面量查找指定快照中可读的归档正文")
+    docs.add_argument("label")
+    docs.add_argument("query")
+    docs.add_argument("--limit", type=int, default=50)
+    docs.add_argument("--pdf", action="store_true", help="读取 PDF 文本层")
+    docs.add_argument("--ocr", action="store_true", help="本机识别图片文字，配合 --pdf 识别无文本页")
+    env = commands.add_parser("environment", help="导出当前 Python 环境清单，目标文件必须不存在")
+    env.add_argument("--out", required=True, help="新建的 JSON 文件路径")
     delete = commands.add_parser("delete", help="删除快照并回收未被引用的归档对象")
     delete.add_argument("label")
     delete.add_argument("--dry-run", action="store_true", help="只预览将删除和可释放的内容")
@@ -116,7 +161,62 @@ def parser():
 
 
 def execute(args, cancel=None):
+    if args.cmd == "environment":
+        from .environment import environment_manifest
+        path = collect.absolute(args.out)
+        if path.suffix.lower() != ".json":
+            raise ValueError("请指定 .json 文件")
+        data = json.dumps(environment_manifest(), ensure_ascii=False, indent=2)
+        with path.open("x", encoding="utf8") as stream:
+            stream.write(data + "\n")
+        return dict(path=str(path))
     repo = collect.absolute(args.repo)
+    if args.cmd == "background":
+        from . import background, bundled
+        home = bundled.profile()
+        if args.action == "start":
+            if not args.directory:
+                raise ValueError("请指定受保护的本地目录")
+            return background.start(home, repo, args.directory, args.minutes, args.max_mib, args.keep)
+        current = background.status(home)
+        if args.action == "stop" and current.get("active"):
+            return background.stop(home, current["worker"])
+        return current
+    if args.cmd in ("compare-env","export-run","verify-bundle"):
+        from . import reproduction
+        if args.cmd == "compare-env":
+            return reproduction.compare_run_environment(repo,args.label,args.run,candidate=args.against,cancel=cancel)
+        if args.cmd == "export-run":
+            return reproduction.export_run(repo,args.label,args.run,args.to,cancel=cancel)
+        return reproduction.verify_bundle(args.directory,expected=args.sha256,cancel=cancel)
+    if args.cmd == "grep":
+        from .document_search import search_documents
+        return search_documents(repo, args.label, args.query, limit=args.limit, cancel=cancel,
+                                pdf=args.pdf, ocr=args.ocr)
+    if args.cmd == "protect":
+        if args.minutes is None:
+            from .protection import protect_once
+            return protect_once(repo, args.directory, max_mib=args.max_mib, cancel=cancel, keep=args.keep)
+        from .protection_timer import ProtectionTimer
+        timer = ProtectionTimer(repo, args.directory, args.minutes, args.max_mib, args.keep)
+        stop = cancel or threading.Event()
+        timer.start()
+        try:
+            seen = 0
+            while not stop.wait(.25):
+                state = timer.status()
+                if state["cycles"] != seen:
+                    print(state["message"], state["label"], file=sys.stderr, flush=True)
+                    seen = state["cycles"]
+                if not state["active"]:
+                    break
+        finally:
+            timer.close()
+        result = timer.status()
+        if result["error"]:
+            raise ValueError(result["error"])
+        result.pop("error")
+        return result
     if args.cmd=="semantic":
         from .semantic import dispatch
         return dispatch(repo,args.action,**{k:v for k,v in vars(args).items()
@@ -149,7 +249,20 @@ def execute(args, cancel=None):
                                        cancel=cancel)
     if args.cmd == "gc":
         return catalog.gc(repo, dry_run=args.dry_run, cancel=cancel)
+    if args.cmd == "health":
+        from .health import check_health
+        return check_health(repo, cancel=cancel, limit=args.limit)
+    if args.cmd == "check-run":
+        from .reproduction import check_run
+        return check_run(repo, args.label, args.run, cancel=cancel)
     with catalog.catalog(repo) as db:
+        if args.cmd == "diff":
+            from .history import compare_snapshots
+            return compare_snapshots(db, args.before, args.after, kind=args.kind,
+                                     offset=args.offset, limit=args.limit)
+        if args.cmd == "history":
+            from .history import file_history
+            return file_history(db, args.label, args.path, offset=args.offset, limit=args.limit)
         if args.cmd == "runs":
             return history(db)
         if args.cmd == "list":
@@ -184,7 +297,9 @@ def execute(args, cancel=None):
 
 
 def display(cmd, data):
-    if "error" in data:
+    if cmd in ("background","compare-env","export-run","verify-bundle"):
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    elif "error" in data:
         print(f"未完成  {data['error']}", file=sys.stderr)
     elif cmd=="semantic":
         if data.get("status")=="cleared":
@@ -216,6 +331,56 @@ def display(cmd, data):
     elif cmd == "list":
         for s in data["snapshots"]:
             print(f"{s['label']}  {s['created']}  {s['files']} 个文件  [{s['environment']}] {s['root']}")
+    elif cmd == "environment":
+        print(f"已导出当前 Python 环境清单  {data['path']}")
+    elif cmd == "protect":
+        if "cycles" in data:
+            print(f"已停止自动保护，完成 {data['cycles']} 轮。最近快照  {data['label']}")
+        else:
+            status = "已创建保护快照" if data["changed"] else "内容未变化，沿用快照"
+            print(f"{status}  {data['label']}  {data['files']} 个文件，{data['index_only']} 个仅摘要")
+    elif cmd == "grep":
+        print(f"匹配 {data['total']} 个文件，已检索 {data['scanned']} 个，跳过 {data['skipped']} 个")
+        for item in data["rows"]:
+            print(f"  {item['path']}  {item['snippet']}")
+        if data["truncated"]:
+            print("结果已截断，请缩小查找范围")
+    elif cmd == "check-run":
+        print(f"{data['label']}  {data['run']}  " +
+              ("登记的运行材料已核验" if data["inputs_ready"] else "运行材料不完整"))
+        for item in data["files"]:
+            print(f"  {item['role']}  {item['path']}  {STATUS.get(item['state'], '未核验输出')}")
+        for warning in data["warnings"]:
+            print(warning)
+    elif cmd == "health":
+        print("归档库校验通过" if data["healthy"] else "归档库检查未通过")
+        if data.get("sqlite_error"):
+            print(data["sqlite_error"])
+        print(f"文件版本 {data['versions']}，不同内容 {data['objects']}，"
+              f"已校验 {data['verified']}，仅摘要 {data['index_only']}")
+        print(f"缺失 {data['missing']}，损坏 {data['corrupt']}，无法访问 {data['unavailable']}")
+        for item in data["issues"]:
+            print(f"  {item['sha256']}  {STATUS[item['state']]}")
+        if data["truncated"]:
+            print(f"共 {data['issue_count']} 项异常，仅显示前 {len(data['issues'])} 项")
+    elif cmd in ("diff", "history"):
+        if cmd == "diff":
+            names = {"added":"新增", "removed":"删除", "modified":"修改",
+                     "moved":"疑似移动", "unchanged":"未变"}
+            print(f"{data['before']} → {data['after']}  " +
+                  "  ".join(f"{title} {data['summary'][key]}" for key, title in names.items()))
+            for warning in data["warnings"]:
+                print(warning)
+            for item in data["rows"]:
+                prefix = item["old_path"] + " → " if item["kind"] == "moved" else ""
+                print(f"  {names[item['kind']]}  {prefix}{item['path']}")
+        else:
+            print(f"{data['path']}  共 {data['total']} 个版本")
+            for item in data["rows"]:
+                state = "有归档" if item["archived"] else "仅摘要"
+                print(f"  {item['created']}  {item['label']}  {state}  {item['size']} B  {item['sha256']}")
+        if data["next_offset"] is not None:
+            print(f"下一页请加 --offset {data['next_offset']}")
     elif cmd == "info":
         print(f"快照 {data['label']}  [{data['environment']}]  {data['root']}")
         print(f"采集于 {data['created']}，{data['files']} 个文件，{data['unique']} 份不同内容，"
@@ -336,7 +501,8 @@ def main():
     args = parser().parse_args()
     cancel = threading.Event()
     previous = None
-    if args.cmd in ("snapshot", "delete", "gc", "restore"):
+    if args.cmd in ("snapshot", "delete", "gc", "restore", "health", "check-run", "protect", "grep",
+                    "compare-env", "export-run", "verify-bundle"):
         try:
             previous = signal.signal(signal.SIGINT, lambda _sig, _frame: cancel.set())
         except (ValueError, OSError):
@@ -358,4 +524,5 @@ def main():
         print(json.dumps(data, ensure_ascii=False))
     else:
         display(args.cmd, data)
-    return int("error" in data or bool(data.get("issues")) or bool(data.get("failed")))
+    return int(bool(data.get("error")) or data.get("valid") is False or bool(data.get("issues")) or bool(data.get("failed"))
+               or data.get("healthy") is False or data.get("inputs_ready") is False)

@@ -315,7 +315,7 @@ WSL 有一个 512.44 ms 的离群值；8 对的中位数差异约 272 ms。自�
 从 `tracefs-clone` 根目录执行（`TRACEFS_MODELS` 按本机模型目录设置）：
 
 ```powershell
-$env:TRACEFS_MODELS='C:\Users\lenovo\Desktop\TraceFS\models'
+$env:TRACEFS_MODELS="$env:USERPROFILE\Desktop\TraceFS\models"
 $out = 'performance\final-2026-12-19\standard'
 
 python -B -X utf8 -m benchmarks.index --out $out

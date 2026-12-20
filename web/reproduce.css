@@ -1,0 +1,22 @@
+/* Scoped to the experiment inspector and portable package dialogs. */
+#sheet.rpDialog{width:min(690px,92vw);overflow:auto}
+.rpDialog header{justify-content:flex-start;gap:12px}
+.rpDialog #dismiss{margin-left:auto}
+.rpBody,.rpPanel{font-size:13px;line-height:1.65;overflow-wrap:anywhere;min-width:0}
+.rpPanel{padding:14px 16px;border:1px solid var(--line);border-radius:12px;margin-top:14px}
+.rpBody p+p,.rpBody .formInput+p,.rpHelp p{margin-top:8px}
+.rpPath,.rpDigest,.rpHelp code,.rpScroll{user-select:text}
+.rpBody .rpPath,.rpPanel .rpPath{font-size:14px;font-weight:600;color:var(--ink);margin-bottom:8px}
+.rpActions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:12px}
+.rpActions button,.rpBack{height:32px;padding:0 12px;font-size:13px}
+.rpActions [aria-pressed=true]{color:white;background:var(--blue)}
+.rpHelp{margin-top:14px;color:#536272}
+.rpHelp summary{cursor:pointer;color:var(--blue)}
+.rpHelp code,.rpDigest{font:12px/1.65 Consolas,monospace;overflow-wrap:anywhere}
+.rpDigest,.rpHelp>code{display:block;padding:10px 12px;background:#f4f6f9;border-radius:9px;margin-top:10px}
+.rpBody .rpNote{background:#fff5df;color:#80500b;border-radius:8px;padding:9px 13px;margin-top:10px}
+.rpScroll{max-height:32vh;overflow:auto;margin-top:12px}
+.rpScroll table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;text-align:left}
+.rpScroll th{position:sticky;top:0;background:#f4f6f9;font-weight:600}
+.rpScroll td,.rpScroll th{padding:7px 10px;border-bottom:1px solid var(--line)}
+.rpBody .formInput input{min-width:0}

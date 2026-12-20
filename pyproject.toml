@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tracefs"
-# The desktop/release identifier is 1.1.5beta; PEP 440 spells the same beta as 1.1.5b0.
-version = "1.1.5b0"
+# Development preview. The corresponding desktop identifier is 1.2.0alpha1.
+version = "1.2.0b1"
 description = "Local file search, content-addressed snapshots and experiment provenance."
 readme = "README.md"
 requires-python = ">=3.12"

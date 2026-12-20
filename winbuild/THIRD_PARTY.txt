@@ -24,3 +24,13 @@ Qwen3-Embedding-0.6B https://huggingface.co/Qwen/Qwen3-Embedding-0.6B
 The WebView2 SDK and Python license files are included in the application bundle.
 Pillow 11.3.0 supplies WebP decoding and PNG encoding. The Pillow and bundled
 library notices are included in notices/Pillow/LICENSE.
+
+Optional document reader (Windows x64)
+TraceFS.Ocr.exe uses Windows.Media.Ocr and Windows.Graphics.Imaging supplied
+by Windows. OCR language packs are not bundled.
+PDF-enabled builds include the unmodified PDFium 126.0.6462.0 native library
+from pypdfium2 4.30.0 (Windows x64), from https://pypi.org/project/pypdfium2/4.30.0/
+Copyright 2024 PDFium developers, Benoît Blanchon and pdfium-binaries contributors,
+and the developers of the included third-party components. The BSD-3-Clause
+terms and component notices are embedded in the application bundle under
+notices/PDFium/LicenseRef-PdfiumThirdParty.txt.

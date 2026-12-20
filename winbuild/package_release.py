@@ -27,6 +27,12 @@ EXCLUDED_FILES = {
     "tests/skill_live.py",
     "benchmarks/skill_files.py",
 }
+# The semantic benchmark keeps its generated image gallery and object store
+# next to result.json. Keep the measurements and the report's own charts.
+SEMANTIC_FIXTURE = re.compile(
+    r"performance/(?:[^/]+/)*semantic-(?:charts|trends)/(?:charts|archive)/",
+    re.IGNORECASE,
+)
 EXECUTABLES = ("TraceFS.exe", "TraceFS-Agent.exe", "TraceFS-Snapshot.exe",
                "TraceFS-Snapshot-Worker.exe")
 VERSION_PATTERN = r"\d+\.\d+\.\d+(?:[-.]?(?:alpha|beta|rc|pre|preview|dev)[0-9A-Za-z]*)?"
@@ -88,6 +94,12 @@ def self_test_state(version, hashes):
     return record, data, "match" if match else "mismatch"
 
 
+def include_source(name):
+    """Filter a repository-relative Git path for the source archive."""
+    return (name not in EXCLUDED_FILES and not name.startswith(EXCLUDED_PREFIXES)
+            and not SEMANTIC_FIXTURE.match(name))
+
+
 def tracked_files():
     done = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
                           capture_output=True, check=True)
@@ -97,7 +109,7 @@ def tracked_files():
         name = name.strip("/")
         if not name:
             continue
-        if name in EXCLUDED_FILES or any(name.startswith(prefix) for prefix in EXCLUDED_PREFIXES):
+        if not include_source(name):
             continue
         if (ROOT / name).is_file():
             files.append(name)
@@ -105,12 +117,13 @@ def tracked_files():
 
 
 def build_source(version, target, build_info=None):
+    files = tracked_files()
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        for name in tracked_files():
+        for name in files:
             archive.write(ROOT / name, f"TraceFS-{version}/{name}")
         if build_info is not None:
             archive.writestr(f"TraceFS-{version}/BUILD-INFO.txt", build_info)
-    return len(tracked_files())
+    return len(files)
 
 
 def build_portable(version, dist, target, build_info=None):
@@ -133,8 +146,13 @@ def build_portable(version, dist, target, build_info=None):
         agent = (docs / "agent.md").read_text(encoding="utf8")
         agent = agent.replace("(local-ai.md)", "(本地推理说明.md)")
         agent = agent.replace("(../disk-rs/README.md)", "(使用说明.md)")
-        agent = agent.replace("(verification.md)",
-                              f"(https://github.com/Eric-huang799/TraceFS/blob/v{version}/docs/verification.md)")
+        record = ROOT / "performance" / f"self-test-{version}.json"
+        if record.is_file():
+            (package / "self-test.json").write_bytes(record.read_bytes())
+            agent = agent.replace("(verification.md)", "(self-test.json)")
+        else:
+            agent = agent.replace("[验证记录](verification.md)", "配套源码包中的 `docs/verification.md`")
+        agent = agent.replace("(context-snapshot.md)", "(右键快照.md)")
         (package / "Agent接入.md").write_text(agent, encoding="utf8")
         if build_info is not None:
             (package / "BUILD-INFO.txt").write_text(build_info, encoding="utf8")
@@ -142,6 +160,8 @@ def build_portable(version, dist, target, build_info=None):
             (docs / "agent.example.json", "agent.example.json"),
             (docs / "reliability.md", "一致性、断电与垃圾回收.md"),
             (docs / "context-snapshot.md", "右键快照.md"),
+            (docs / "pdf-ocr.md", "PDF与图片文字.md"),
+            (docs / "reproduce.md", "实验材料与环境.md"),
             (ROOT / "LICENSE", "LICENSE"),
             (ROOT / "winbuild" / "EUPL-1.2.txt", "EUPL-1.2.txt"),
             (ROOT / "disk-rs" / "MIT.txt", "MIT-everything-rs.txt"),
@@ -189,7 +209,7 @@ def verify_portable(target):
             if f"TraceFS/{name}" not in names:
                 raise SystemExit(f"portable archive missing {name}")
         for name in ("使用说明.md", "本地推理说明.md", "Agent接入.md", "README.md",
-                     "一致性、断电与垃圾回收.md", "右键快照.md"):
+                     "一致性、断电与垃圾回收.md", "右键快照.md", "PDF与图片文字.md", "实验材料与环境.md"):
             if f"TraceFS/{name}" not in names:
                 raise SystemExit(f"portable archive missing {name}")
 

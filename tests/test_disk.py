@@ -74,6 +74,47 @@ class DiskTests(unittest.TestCase):
         self.wait(lambda:self.idx.status()["ready"])
         self.assertEqual(self.idx.query("ext:txt")["total"],85)
 
+    def test_cache_restart_reconciles_offline_rename_and_delete(self):
+        from tracefs.disk import DiskIndex
+        self.assertFalse(self.idx.status()["cached"])
+        self.idx.close()
+        self.assertGreater(self.idx.cache.stat().st_size, 0)
+        self.p.rename(self.folder / "renamed.png")
+        (self.src / "other.png").unlink()
+        reopened = DiskIndex(self.base / "profile", [self.src])
+        self.addCleanup(reopened.close)
+        self.wait(lambda: reopened.status()["ready"])
+        self.assertTrue(reopened.status()["cached"])
+        self.assertEqual([r["name"] for r in reopened.query("ext:png")["rows"]], ["renamed.png"])
+
+    def test_truncated_cache_is_rebuilt_and_reused(self):
+        self.idx.close()
+        cache = self.idx.cache
+        cache.write_bytes(cache.read_bytes()[:-1])
+        self.wait(lambda: self.idx.status()["ready"])
+        self.assertFalse(self.idx.status()["cached"])
+        self.assertEqual(self.idx.query("ext:png")["total"], 2)
+        self.idx.close()
+        self.wait(lambda: self.idx.status()["ready"])
+        self.assertTrue(self.idx.status()["cached"])
+
+    def test_cache_save_failure_preserves_search_and_cleans_only_own_stage(self):
+        self.idx.close()
+        cache = self.idx.cache
+        cache.unlink()
+        cache.mkdir()  # Force the staging file's final rename to fail.
+        unrelated = cache.with_suffix(".previous.tmp")
+        unrelated.write_bytes(b"keep")
+        self.wait(lambda: self.idx.status()["ready"])
+        self.assertEqual(self.idx.query("ext:png")["total"], 2)
+        self.idx.close()
+        warning = self.idx._stderr_tail()
+        self.assertIn("cache_save_failed", warning)
+        self.assertNotIn(str(self.base), warning)
+        self.assertTrue(cache.is_dir())
+        self.assertEqual(list(cache.parent.glob("*.tmp")), [unrelated])
+        self.assertEqual(unrelated.read_bytes(), b"keep")
+
     def test_explicit_preview_and_duplicate_copies(self):
         data=b"\x89PNG\r\n\x1a\n"+bytes(8)+(10).to_bytes(4,"big")*2
         self.p.write_bytes(data)

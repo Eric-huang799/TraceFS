@@ -48,7 +48,8 @@ HKCU\Software\Classes\Directory\shell\TraceFS.Snapshot
 
 Agent/Skill 使用同一套快照核心，但需要显式写入授权：
 
-- MCP 启动参数：`--folder <源目录> --repo <归档库> --allow-snapshot`；
+- 桌面受管模式使用 `--managed` 标识，权限可设有效期，可在「Agent 权限管理」撤销。
+- 手工指定 `--folder <源目录> --repo <归档库> --allow-snapshot` 时须在客户端单独停用。
 - Skill：`setup --folder ... --repo ... --snapshot`；
 - 桌面「Agent 接入（MCP）」对话框也有「允许 Agent 建立快照」复选框。
 

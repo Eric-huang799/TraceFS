@@ -9,9 +9,9 @@ import time
 import numpy as np
 
 if __package__:
-    from .visual_profile import choose_profile
+    from .visual_profile import available_memory, choose_device, choose_profile
 else:
-    from visual_profile import choose_profile
+    from visual_profile import available_memory, choose_device, choose_profile
 
 
 def verify(root):
@@ -37,8 +37,10 @@ def prepare(frame, budget):
 class Qwen:
     width = 2048
 
-    def __init__(self, root, budget=256, progress=lambda msg: None):
+    def __init__(self, root, budget=256, progress=lambda msg: None, tier="Development"):
         start = time.perf_counter()
+        if tier == "Dorian":
+            choose_device(tier, False, 0, available_memory())
         progress("正在校验视觉模型")
         verify(root)
         progress("正在加载 Qwen3-VL")
@@ -54,9 +56,13 @@ class Qwen:
                 self.post_init()
         self.torch = torch
         self.budget = budget
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        cuda = tier != "Dorian" and torch.cuda.is_available()
+        free = torch.cuda.mem_get_info()[0] if cuda and tier != "Development" else 0
+        self.device = choose_device(tier, cuda, free, available_memory())
+        if tier != "Development":
+            torch.set_num_threads(2 if self.device == "cpu" else 4 if tier == "Ionian" else 6)
         self.label = torch.cuda.get_device_name() if self.device == "cuda" else "CPU"
-        dtype = torch.bfloat16 if self.device == "cuda" and torch.cuda.is_bf16_supported() else (
+        dtype = torch.bfloat16 if self.device == "cuda" and tier != "Ionian" and torch.cuda.is_bf16_supported() else (
             torch.float16 if self.device == "cuda" else torch.float32)
         self.processor = Qwen3VLProcessor.from_pretrained(str(root), local_files_only=True,
                                                           padding_side="right")
@@ -73,7 +79,7 @@ class Qwen:
             free=torch.cuda.mem_get_info()[0]
         self.profile=choose_profile(
             device=self.device, name=self.label, total_bytes=total, free_bytes=free,
-            bf16=(dtype == torch.bfloat16), cpu_count=os.cpu_count(), budget=self.budget)
+            bf16=(dtype == torch.bfloat16), cpu_count=os.cpu_count(), budget=self.budget, tier=tier)
         self.batch=int(self.profile["batch"])
         self.load_ms = round((time.perf_counter()-start)*1000)
 

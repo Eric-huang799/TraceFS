@@ -111,8 +111,8 @@ async function diskFind(page=0){
    <div class="fileName">${r.folder?folderArt:fileArt(typeFor(r.name))}<div><span>${esc(r.name)}</span><small>${esc(r.parent)}</small></div></div>
    <div class="snapshot">${esc(basename(r.parent)||r.parent)}</div>
    <time title="${fmtDate(r.mtime*1000,true)}">${fmtDate(r.mtime*1000)}</time><span class="size">${r.folder?'—':fmtSize(r.size)}</span></div>`).join('')||
-    empty(s.ready?'没有匹配的文件':'尚未找到匹配项',s.ready?'试试缩短关键词，或使用「视觉搜图」':'正在扫描，结果会自动更新');
-   if(!s.rows.length&&canDescribe(text)){
+    empty(s.ready?'没有匹配的文件':'尚未找到匹配项',s.ready?(state.edition.visual?'试试缩短关键词，或使用「视觉搜图」':'试试缩短关键词'):'正在扫描，结果会自动更新');
+   if(state.edition.visual&&!s.rows.length&&canDescribe(text)){
     const action=document.createElement('button');
     action.textContent='用这段描述搜视觉库';action.id='diskFromText';
     action.onclick=()=>openVisual(text);

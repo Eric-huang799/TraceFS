@@ -1,5 +1,6 @@
 """Maintenance lock, cancellation and background task tests."""
 import hashlib
+import json
 import subprocess
 import sys
 import tempfile
@@ -119,7 +120,7 @@ class TaskTests(unittest.TestCase):
         session = Session(self.base / "profile")
 
         def slow(repo, source, label, distro="", only_index=False, best_effort=False,
-                 progress=None, cancel=None):
+                 progress=None, cancel=None, max_mib=64):
             progress("scan", "已处理 1 个文件", 1, 0)
             if cancel.wait(5):
                 raise OperationCancelled()
@@ -138,11 +139,59 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(state["message"], "已取消")
         self.assertIsNone(state["result"])
 
+    def test_delete_rejects_reassigned_label_after_preview(self):
+        catalog.snapshot(self.repo, self.src, "S1")
+        write(self.src / "a.txt", b"Z")
+        catalog.snapshot(self.repo, self.src, "S2")
+        session = Session(self.base / "profile")
+        session.open(self.repo)
+        token = session.snapshotInfo("S1", forDelete=True)["confirmation"]
+        session.renameSnapshot("S1", "first")
+        session.renameSnapshot("S2", "S1")
+        session.deleteSnapshotAsync("S1", confirmation=token)
+        self.assertTrue(self.wait(lambda: not session.taskStatus()["busy"]))
+        self.assertIn("重新确认", session.taskStatus()["error"])
+        with catalog.catalog(self.repo) as db:
+            self.assertEqual(catalog.by_label(db, "S1")["id"], 2)
+            self.assertEqual(catalog.by_label(db, "first")["id"], 1)
+        self.assertTrue(store.object_path(self.repo, hashlib.sha256(b"Z").hexdigest()).is_file())
+
+    def test_delete_rejects_copied_library_and_missing_confirmation(self):
+        import shutil
+        catalog.snapshot(self.repo, self.src, "S1")
+        session = Session(self.base / "profile")
+        session.open(self.repo)
+        token = session.snapshotInfo("S1", forDelete=True)["confirmation"]
+        other = self.base / "copy"
+        shutil.copytree(self.repo, other)
+        session.open(other)
+        for op in ("deleteSnapshot", "deleteSnapshotAsync"):
+            request = dict(id=1, op=op, args={"label":"S1"})
+            self.assertIn("确认", session.respond(json.dumps(request))["error"])
+        with self.assertRaisesRegex(ValueError, "重新确认"):
+            session.deleteSnapshot("S1", confirmation=token)
+        self.assertEqual(session.snapshotInfo("S1")["files"], 2)
+
+    def test_delete_rejects_reused_id_and_timestamp_with_different_content(self):
+        catalog.snapshot(self.repo, self.src, "S1")
+        session = Session(self.base / "profile")
+        session.open(self.repo)
+        preview = session.snapshotInfo("S1", forDelete=True)
+        catalog.delete_snapshot(self.repo, "S1")
+        write(self.src / "a.txt", b"Z")
+        catalog.snapshot(self.repo, self.src, "S1")
+        with catalog.catalog(self.repo) as db:
+            db.execute("UPDATE snapshots SET created=?", (preview["created"],))
+        with self.assertRaisesRegex(ValueError, "重新确认"):
+            session.deleteSnapshot("S1", confirmation=preview["confirmation"])
+        self.assertEqual(session.snapshotInfo("S1")["files"], 2)
+
     def test_async_delete_and_gc_tasks(self):
         catalog.snapshot(self.repo, self.src, "S1")
         session = Session(self.base / "profile")
         session.open(self.repo)
-        session.deleteSnapshotAsync("S1")
+        token = session.snapshotInfo("S1", forDelete=True)["confirmation"]
+        session.deleteSnapshotAsync("S1", confirmation=token)
         self.assertTrue(self.wait(lambda: not session.taskStatus()["busy"]))
         state = session.taskStatus()
         self.assertEqual(state["kind"], "delete")
@@ -279,7 +328,7 @@ class TaskTests(unittest.TestCase):
         calls = []
 
         def fake(repo, source, label, distro="", only_index=False, best_effort=False,
-                 progress=None, cancel=None):
+                 progress=None, cancel=None, max_mib=64):
             calls.append((source, distro))
             return {"files": 1}
 

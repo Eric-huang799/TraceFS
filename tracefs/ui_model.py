@@ -53,9 +53,11 @@ def recover_snapshot(repo, label, target, preview=True, expected=None, progress=
 
 
 def snapshot(repo, source, label, distro="", only_index=False, best_effort=False,
-             progress=None, cancel=None):
+             progress=None, cancel=None, max_mib=64):
     root = collect.absolute(repo)
-    limit = -1 if only_index else 64 * store.BLOCK
+    if type(max_mib) is not int or max_mib < 0:
+        raise ValueError("单文件归档上限必须是非负整数")
+    limit = -1 if only_index else max_mib * store.BLOCK
     if distro:
         from .wsl import capture
         return capture(root, source, label, distro, limit, None,

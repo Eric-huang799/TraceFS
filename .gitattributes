@@ -2,3 +2,7 @@
 *.cmd text eol=crlf
 *.png binary
 *.pdf binary
+performance/**/semantic-charts/charts/** export-ignore
+performance/**/semantic-charts/archive/** export-ignore
+performance/**/semantic-trends/charts/** export-ignore
+performance/**/semantic-trends/archive/** export-ignore

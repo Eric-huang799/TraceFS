@@ -7,6 +7,35 @@ from .test_archive import PROJECT, Workspace
 
 
 class BenchmarkCase(Workspace):
+    def test_disk_index_smoke_is_isolated_and_records_both_cache_phases(self):
+        out = self.base / "disk-index"
+        cmd = [sys.executable, "-B", "-S", "-X", "utf8", "-m", "benchmarks.disk_index",
+               "--out", str(out), "--smoke"]
+        # A supplied root must not accidentally broaden a smoke test's scope.
+        bad = subprocess.run([*cmd, "--root", str(self.src)], cwd=PROJECT,
+                             capture_output=True, timeout=20)
+        self.assertEqual(bad.returncode, 2)
+        run = subprocess.run(cmd, cwd=PROJECT, capture_output=True,
+                             encoding="utf-8", errors="replace", timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        report = json.loads((out / "disk_index.json").read_text(encoding="utf-8"))
+        self.assertTrue(report["smoke"] and report["complete"])
+        cold, warm = report["cold"], report["cached"]
+        self.assertEqual(report["roots"], ["<smoke>"])
+        self.assertEqual((cold["count"], warm["count"]), (40, 40))
+        self.assertEqual((cold["cached"], warm["cached"]), (0, 1))
+        self.assertEqual(cold["cache_bytes_before"], 0)
+        self.assertGreater(cold["cache_bytes"], 0)
+        self.assertEqual(warm["cache_bytes_before"], cold["cache_bytes"])
+        self.assertGreater(warm["cache_bytes"], 0)
+        self.assertIsNone(cold["cache_visible_ms"])
+        self.assertIsNone(cold["cache_first_query_ms"])
+        self.assertLessEqual(warm["cache_visible_ms"], warm["cache_first_query_ms"])
+        self.assertLessEqual(warm["cache_visible_ms"], warm["ready_ms"])
+        self.assertEqual(cold["stderr"] + warm["stderr"], [])
+        self.assertEqual(report["queries"][0]["total"], 16)
+        self.assertEqual(report["cached_queries"][0]["total"], 16)
+
     def test_run_cost_smoke_keeps_the_output_identical(self):
         out = self.base / "cost"
         p = subprocess.run([sys.executable, "-B", "-S", "-m", "benchmarks.run_cost",

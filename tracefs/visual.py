@@ -9,7 +9,7 @@ import subprocess
 import sys
 import threading
 
-from . import store
+from . import edition, store
 from .disk import epoch
 from .picture_formats import EXTENSIONS, picture_filter
 from .visual_install import PROBE_TIMEOUT, model_files_present, probe, remember_verification, runtime_state
@@ -30,15 +30,19 @@ def runtime(home=None):
 
 
 class VisualSession:
-    def __init__(self,home,*,gallery=None):
+    def __init__(self,home,*,gallery=None,build_only=False):
+        self.limits=edition.require_visual()
         self.home=Path(home)
         self.base=self.home/"visual-qwen2b-v1"
         self.config=self.base/"directories.json"
-        store.reject_links(self.config)
-        self.read_only=gallery is not None
-        if self.read_only:
+        self.build_only=bool(build_only)
+        if self.build_only and gallery is None:
+            raise ValueError("建库需要明确指定本机图库路径")
+        self.read_only=gallery is not None and not self.build_only
+        if gallery is not None:
             self.roots=[str(local(gallery))]
         else:
+            store.reject_links(self.config)
             self.roots=json.loads(self.config.read_text(encoding="utf8")) if self.config.exists() else []
         self.proc=None
         self.lock=threading.RLock()
@@ -77,6 +81,7 @@ class VisualSession:
                 self.data["error"]="索引读取失败，请检查视觉库"
 
     def status(self, force=False):
+        limits=edition.require_visual()
         state=runtime_state(self.home, force=force)
         py,weights=state["python"],state["models"]
         python_ok=py.is_absolute() and py.is_file()
@@ -106,7 +111,9 @@ class VisualSession:
                         verifying=verifying,verify_error=verify_error,
                         runtime=dict(source=state["source"],python=str(py) if python_ok else "",
                                      models=str(weights),verified=verified,grace=grace),
-                        setup=dict(self.setup),model="Qwen3-VL-Embedding-2B")
+                        setup=dict(self.setup),model="Qwen3-VL-Embedding-2B",
+                        edition=limits["edition"],tier=limits["tier"],reason=limits["reason"],
+                        qwen_download=limits["qwen_download"],preload=limits["preload"])
 
     def _start_verify(self, python):
         with self.lock:
@@ -132,9 +139,19 @@ class VisualSession:
 
     def read(self,proc):
         idle=False
+        thread=self.stderr_thread
         try:
             for line in proc.stdout:
                 msg=json.loads(line)
+                retired=msg.pop("retired",False)
+                if retired:
+                    # Publish completion only after the OS reclaimed CPU model
+                    # pages. The UI can keep polling throughout process exit.
+                    try:
+                        proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        proc.terminate()
+                        proc.wait()
                 with self.lock:
                     if self.proc is not proc:
                         return
@@ -146,6 +163,9 @@ class VisualSession:
                         self.full=msg.pop("full")
                     idle=msg.pop("idle",False)
                     self.data.update(msg)
+                    if retired:
+                        self.proc=None
+                        break
         finally:
             base="视觉进程已退出，请检查 Python、PyTorch 和 Transformers 环境；可点击底部「环境配置」重新检测"
             exited=False
@@ -160,7 +180,6 @@ class VisualSession:
             proc.stdout.close()
             proc.stdin.close()
             proc.wait()
-            thread=getattr(self,"stderr_thread",None)
             if thread is not None and thread.is_alive():
                 thread.join(timeout=2)
             if proc.stderr is not None:
@@ -183,10 +202,15 @@ class VisualSession:
 
     def send(self,action,**args):
         msg=json.dumps(dict(action=action,**args),ensure_ascii=True).encode()+b"\n"
-        self.proc.stdin.write(msg)
-        self.proc.stdin.flush()
+        try:
+            self.proc.stdin.write(msg)
+            self.proc.stdin.flush()
+        except (OSError,ValueError):
+            if action not in ("foreground","background","pause"):
+                raise
 
     def start(self):
+        limits=edition.require_visual()
         if self.proc:
             return
         if not self.root:
@@ -200,6 +224,8 @@ class VisualSession:
             raise ValueError("缺少可用的视觉运行环境，请在视觉搜图中点击「环境配置」重新检测")
         model=local(model)
         if not model_files_present(model):
+            if not limits["qwen_download"]:
+                raise ValueError("未找到已有本地视觉模型，当前档位不支持在线配置")
             raise ValueError("缺少视觉模型，请在视觉搜图中点击「环境配置」并下载")
         if not (state.get("verified") or state.get("grace")):
             raise ValueError("视觉运行环境尚未通过验证，请在视觉搜图中点击「重新验证」")
@@ -212,6 +238,12 @@ class VisualSession:
         env=dict(os.environ,HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",HF_HUB_DISABLE_TELEMETRY="1",
                  TOKENIZERS_PARALLELISM="false",OPENBLAS_NUM_THREADS="2",MKL_NUM_THREADS="2",
                  OMP_NUM_THREADS="4",PYTHONUTF8="1")
+        tier=limits["tier"]
+        if tier=="Dorian":
+            # On Windows an empty value can leave CUDA and torch's device count inconsistent.
+            env.update(CUDA_VISIBLE_DEVICES="-1",OMP_NUM_THREADS="2",NUMEXPR_NUM_THREADS="2")
+        elif tier=="Lydian":
+            env.update(OMP_NUM_THREADS="6")
         for key in ("PYTHONHOME","PYTHONPATH"):
             env.pop(key,None)
         temporary=self.home/"tmp"
@@ -234,9 +266,11 @@ class VisualSession:
         self.stderr_thread.start()
         self.data.update(phase="正在启动视觉进程",error="")
         threading.Thread(target=self.read,args=(self.proc,),daemon=True).start()
-        self.send("open",model=str(model),root=self.root,db=str(self.db_path()),read_only=self.read_only)
+        self.send("open",model=str(model),root=self.root,db=str(self.db_path()),
+                  read_only=self.read_only,tier=tier)
 
     def _start_setup(self):
+        edition.require_download()
         with self.lock:
             if self.setup.get("busy"):
                 return
@@ -296,6 +330,8 @@ class VisualSession:
 
     def dispatch(self,action,**args):
         with self.lock:
+            if self.build_only and action not in ("status","build","pause","release"):
+                raise ValueError("仅允许为指定图库建立或暂停索引")
             if self.read_only and action not in ("status","search","page","result","release"):
                 raise ValueError("此图库仅供查询")
             if action=="status":
@@ -319,15 +355,17 @@ class VisualSession:
                     self.send("background")
                 return self.status()
             if action=="preload":
-                if (self.root and self.data["info"].get("total") and self.status()["available"]
+                if (self.limits["preload"] and self.root and self.data["info"].get("total") and self.status()["available"]
                         and not self.data["busy"] and not self.data["searching"]):
                     self.start()
                     self.send("preload")
                 return self.status()
             if action=="warm":
-                if (not self.proc and self.root and self.data["info"].get("total")
+                if (self.limits["preload"] and not self.proc and self.root and self.data["info"].get("total")
                         and self.status()["available"] and not self.data["error"]):
                     self.start()
+                    if self.limits["resident"]:
+                        self.send("preload")
                 return self.status()
             if action=="result":
                 return self.result
@@ -343,6 +381,9 @@ class VisualSession:
                 return self.status()
             if self.data["searching"]:
                 raise ValueError("视觉查询尚未完成")
+            if action in ("search","page","zoom") and self.data["busy"] and (
+                    self.limits["tier"]=="Dorian" or self.data.get("device")=="CPU"):
+                raise ValueError("请等待 CPU 建库完成或先暂停索引")
             if self.setup.get("busy") and action in ("build","search","page","zoom"):
                 raise ValueError("正在配置视觉环境，请稍候")
             if action in ("select","release","forget"):

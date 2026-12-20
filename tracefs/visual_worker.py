@@ -117,7 +117,8 @@ class Gallery:
         self.last_id=0
         self.last_search={}
         self.selection=None
-        self.threads=3
+        self.low_memory=getattr(encoder,"tier","")=="Dorian"
+        self.threads=2 if self.low_memory else 3
         self.pool=ThreadPoolExecutor(max_workers=self.threads,thread_name_prefix="images")
 
     def set_threads(self,workers):
@@ -259,16 +260,26 @@ class Gallery:
 
     def scores(self, query):
         # Append newly committed vectors in blocks, without re-reading image files.
+        # On integrated machines, score bounded blocks instead of retaining
+        # up to 8 KiB of FP32 vectors per photo for the lifetime of the worker.
+        if self.low_memory:
+            maximum=self.db.execute("SELECT coalesce(max(id),0) FROM vectors").fetchone()[0]
+            values=np.zeros(maximum+1,dtype=np.float32)
         cur=self.db.execute("SELECT id,vec FROM vectors WHERE id>? ORDER BY id",(self.last_id,))
-        while rows:=cur.fetchmany(8192):
+        while rows:=cur.fetchmany(512 if self.low_memory else 8192):
             ids=np.asarray([r[0] for r in rows],dtype=np.int64)
             arr=np.frombuffer(b"".join(r[1] for r in rows),dtype="<f2").reshape(len(ids),self.encoder.width)
             matrix=arr.astype(np.float32)
             if not np.isfinite(matrix).all():
                 raise ValueError("索引含损坏向量，请重建视觉库")
             matrix/=np.maximum(np.linalg.norm(matrix,axis=1,keepdims=True),1e-8)
+            if self.low_memory:
+                values[ids]=matrix@query
+                continue
             self.blocks.append((ids,matrix))
             self.last_id=int(ids[-1])
+        if self.low_memory:
+            return values
         values=np.zeros(self.last_id+1,dtype=np.float32)
         for ids,matrix in self.blocks:
             values[ids]=matrix@query
@@ -430,18 +441,31 @@ def serve():
     background=False
     touched=time.monotonic()
     vision_blocked=False
+    tier="Development"
+
+    def complete(**message):
+        # CPU allocators can hold several GiB even after gc.collect(). End
+        # the process after the final reply, leaving pagination in the host.
+        retire=bool(encoder and job is None and encoder.release_after_use())
+        if retire:
+            message.update(retired=True,idle=True,loaded=False,stage="index",device="CPU",
+                           profile={},allocation_mib=0,busy=False,searching=False)
+        emit(**message)
+        return retire
+
     while True:
         now=time.monotonic()
-        deadline=touched+LANGUAGE_IDLE_SECONDS
+        language_idle={"Lydian":900,"Ionian":30,"Dorian":15}.get(tier,LANGUAGE_IDLE_SECONDS)
+        deadline=touched+language_idle
         vision=encoder is not None and encoder.stage in ("vision","standard")
-        if vision and not vision_blocked and encoder.can_trim():
+        if vision and tier!="Lydian" and not vision_blocked and encoder.can_trim():
             deadline=min(deadline,encoder.last_visual+VISION_IDLE_SECONDS)
         if background and (vision or encoder is None or encoder.stage=="index"):
             deadline=now
         cmd=commands.get(0 if job else max(0,deadline-now))
         if cmd is None:
             if job is None:
-                if vision and time.monotonic()<touched+LANGUAGE_IDLE_SECONDS:
+                if vision and time.monotonic()<touched+language_idle:
                     try:
                         if encoder.trim():
                             continue
@@ -464,14 +488,17 @@ def serve():
                 if stats.get("finished"):
                     job.close()
                     job=None
-                    emit(progress=stats,busy=False,phase="本次更新完成",info=gallery.info())
+                    if complete(progress=stats,busy=False,phase="本次更新完成",info=gallery.info()):
+                        break
                 elif time.monotonic()-last>.25:
                     emit(progress=stats,phase="正在读取图片")
                     last=time.monotonic()
             except Exception as e:
-                job.close()
+                if job is not None:
+                    job.close()
                 job=None
-                emit(busy=False,error="索引中断，已保留完成的批次。"+str(e)[:250],info=gallery.info())
+                if complete(busy=False,error="索引中断，已保留完成的批次。"+str(e)[:250],info=gallery.info()):
+                    break
             touched=time.monotonic()
             continue
         action=cmd["action"]
@@ -489,13 +516,15 @@ def serve():
                 if job is not None:
                     job.close()
                     job=None
-                    emit(busy=False,phase="已暂停，可继续更新",info=gallery.info())
+                    if complete(busy=False,phase="已暂停，可继续更新",info=gallery.info()):
+                        break
                 continue
             if action=="open":
                 if job:
                     raise ValueError("请先暂停当前索引")
                 if not encoder:
-                    encoder=OnDemand(cmd["model"],emit)
+                    tier=cmd.get("tier","Development")
+                    encoder=OnDemand(cmd["model"],emit,tier=tier)
                 if gallery:
                     gallery.close()
                 gallery=Gallery(cmd["db"],cmd["root"],encoder,read_only=cmd.get("read_only",False))
@@ -507,7 +536,7 @@ def serve():
                 if job is None:
                     encoder.prepare_build()
                     profile=getattr(encoder,"profile",{}) or {}
-                    gallery.set_threads(profile.get("threads",3))
+                    gallery.set_threads(profile.get("threads",2 if tier=="Dorian" else 3))
                     job=gallery.build(encoder.batch if encoder.device=="cuda" else 1)
                     emit(phase="正在检查目录")
             elif action=="search":
@@ -515,7 +544,8 @@ def serve():
                 data=gallery.search(**cmd["query"])
                 data["with_preview_ms"]=tick(t)
                 data["stage"]=encoder.stage
-                emit(result=data,searching=False,resume=gallery.resume_query(cmd["query"]))
+                if complete(result=data,searching=False,resume=gallery.resume_query(cmd["query"])):
+                    break
             elif action=="page":
                 if not gallery.ranked and cmd.get("resume"):
                     result=gallery.search(**cmd["resume"],offset=cmd["offset"])
@@ -525,7 +555,8 @@ def serve():
             elif action=="zoom":
                 emit(full=gallery.zoom(cmd["path"]),searching=False)
         except Exception as exc:
-            emit(error=str(exc)[:350],searching=False)
+            if complete(error=str(exc)[:350],searching=False,busy=job is not None):
+                break
             if action=="open":
                 break
         finally:

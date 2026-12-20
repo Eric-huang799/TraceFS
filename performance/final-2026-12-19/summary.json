@@ -1,5 +1,5 @@
 {
-  "root": "C:\\Users\\lenovo\\Documents\\deepseek-harness\\default-workspace\\tracefs-clone\\performance\\final-2026-12-19",
+  "root": "<checkout>\\performance\\final-2026-12-19",
   "complete": {
     "standard": true,
     "stress": true
@@ -1512,7 +1512,7 @@
             "added_bytes": 40960000,
             "objects": 10000,
             "environment": "local",
-            "root": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\source-files-10000",
+            "root": "<temp>\\tracefs-scale-6f5vqrr_\\source-files-10000",
             "skipped": 0,
             "skipped_sample": [],
             "ms": 133562.58,
@@ -1527,7 +1527,7 @@
             "added_bytes": 0,
             "objects": 10000,
             "environment": "local",
-            "root": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\source-files-10000",
+            "root": "<temp>\\tracefs-scale-6f5vqrr_\\source-files-10000",
             "skipped": 0,
             "skipped_sample": [],
             "ms": 8403.739,
@@ -1535,7 +1535,7 @@
           },
           "restore": {
             "label": "A",
-            "target": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\tmphfv2y68p\\restored",
+            "target": "<temp>\\tracefs-scale-6f5vqrr_\\tmphfv2y68p\\restored",
             "dry_run": false,
             "paths": [
               "group-000/file-000000.dat",
@@ -11574,7 +11574,7 @@
             "added_bytes": 81920000,
             "objects": 20000,
             "environment": "local",
-            "root": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\source-files-20000",
+            "root": "<temp>\\tracefs-scale-6f5vqrr_\\source-files-20000",
             "skipped": 0,
             "skipped_sample": [],
             "ms": 253104.214,
@@ -11589,7 +11589,7 @@
             "added_bytes": 0,
             "objects": 20000,
             "environment": "local",
-            "root": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\source-files-20000",
+            "root": "<temp>\\tracefs-scale-6f5vqrr_\\source-files-20000",
             "skipped": 0,
             "skipped_sample": [],
             "ms": 17528.895,
@@ -11597,7 +11597,7 @@
           },
           "restore": {
             "label": "A",
-            "target": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\tmpopcaywh1\\restored",
+            "target": "<temp>\\tracefs-scale-6f5vqrr_\\tmpopcaywh1\\restored",
             "dry_run": false,
             "paths": [
               "group-000/file-000000.dat",
@@ -31636,7 +31636,7 @@
             "added_bytes": 4096000,
             "objects": 1000,
             "environment": "local",
-            "root": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\source-dedupe-20000-1000",
+            "root": "<temp>\\tracefs-scale-6f5vqrr_\\source-dedupe-20000-1000",
             "skipped": 0,
             "skipped_sample": [],
             "ms": 65231.887,
@@ -31651,7 +31651,7 @@
             "added_bytes": 0,
             "objects": 1000,
             "environment": "local",
-            "root": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\source-dedupe-20000-1000",
+            "root": "<temp>\\tracefs-scale-6f5vqrr_\\source-dedupe-20000-1000",
             "skipped": 0,
             "skipped_sample": [],
             "ms": 16068.98,
@@ -31659,7 +31659,7 @@
           },
           "restore": {
             "label": "A",
-            "target": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\tmprxje6n2w\\restored",
+            "target": "<temp>\\tracefs-scale-6f5vqrr_\\tmprxje6n2w\\restored",
             "dry_run": false,
             "paths": [
               "group-000/file-000000.dat",
@@ -51701,7 +51701,7 @@
           "added_bytes": 67108864,
           "restore": {
             "label": "L",
-            "target": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\restore-large-64MiB",
+            "target": "<temp>\\tracefs-scale-6f5vqrr_\\restore-large-64MiB",
             "dry_run": false,
             "paths": [
               "payload.bin"
@@ -51724,7 +51724,7 @@
           "added_bytes": 0,
           "restore": {
             "label": "L",
-            "target": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\restore-large-64MiB+1",
+            "target": "<temp>\\tracefs-scale-6f5vqrr_\\restore-large-64MiB+1",
             "dry_run": false,
             "paths": [
               "payload.bin"
@@ -51753,7 +51753,7 @@
           "added_bytes": 0,
           "restore": {
             "label": "L",
-            "target": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\restore-large-256MiB",
+            "target": "<temp>\\tracefs-scale-6f5vqrr_\\restore-large-256MiB",
             "dry_run": false,
             "paths": [
               "payload.bin"
@@ -51782,7 +51782,7 @@
           "added_bytes": 0,
           "restore": {
             "label": "L",
-            "target": "C:\\Users\\lenovo\\AppData\\Local\\Temp\\tracefs-scale-6f5vqrr_\\restore-large-1024MiB",
+            "target": "<temp>\\tracefs-scale-6f5vqrr_\\restore-large-1024MiB",
             "dry_run": false,
             "paths": [
               "payload.bin"
@@ -51990,7 +51990,7 @@
       "ram_bytes": 33752997888,
       "physical": 24,
       "model": "Qwen3-VL-Embedding-2B",
-      "model_root": "C:\\Users\\lenovo\\Desktop\\TraceFS\\models\\Qwen3-VL-Embedding-2B",
+      "model_root": "<user-profile>\\Desktop\\TraceFS\\models\\Qwen3-VL-Embedding-2B",
       "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
       "dtype": "torch.bfloat16",
       "load_ms": 14921,

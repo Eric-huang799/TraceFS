@@ -9,19 +9,28 @@
 <link rel="stylesheet" href="semantic.css">
 <link rel="stylesheet" href="disk.css">
 <link rel="stylesheet" href="visual.css">
+<link rel="stylesheet" href="archive.css">
+<link rel="stylesheet" href="unified.css">
+<link rel="stylesheet" href="permissions.css">
+<link rel="stylesheet" href="reproduce.css">
 <script src="icons.js" defer></script><script src="studio.js" defer></script>
 <script src="viewer.js" defer></script>
 <script src="semantic.js" defer></script>
 <script src="visual.js" defer></script>
+<script src="archive.js" defer></script>
 <script src="disk.js" defer></script>
+<script src="permissions.js" defer></script>
+<script src="reproduce.js" defer></script>
+<script src="unified.js" defer></script>
 </head>
 <body>
 <div id="app">
   <div id="scrim"></div>
   <aside id="sidebar">
-    <header class="brand draggable"><div class="logo"><b></b><b></b><b></b></div>TraceFS<button id="hideNav" title="收起侧栏" data-i="sidebar"></button></header>
+    <header class="brand draggable"><div class="logo"><b></b><b></b><b></b></div><span class="brandName">TraceFS<small id="editionName"></small></span><button id="hideNav" title="收起侧栏" data-i="sidebar"></button></header>
     <nav id="navigation"></nav>
     <div class="libraryDock">
+      <button id="protectFlag" hidden></button>
       <button id="library" aria-haspopup="true"><span id="boxIcon"></span><span><strong id="libraryName">归档库</strong><small id="librarySub">正在加载</small></span><i data-i="chevrons"></i></button>
     </div>
   </aside>

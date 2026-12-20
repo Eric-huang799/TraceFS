@@ -6,7 +6,7 @@
 
 确认当前客户端能够运行本机命令，并有可用的 Windows Python 3.12。可用 `py -3.12`、`python` 或已验证的解释器绝对路径。若只有网页对话或远程命令环境，说明需要切换到本机 Agent，不要上传用户目录。没有 Python 时先说明依赖，未经同意不改系统环境。
 
-从 [Eric-huang799/TraceFS](https://github.com/Eric-huang799/TraceFS) 的 `main` 分支获取 [skills/tracefs](https://github.com/Eric-huang799/TraceFS/tree/main/skills/tracefs) 整个目录。可以使用客户端内置的 GitHub Skill 安装器，或取仓库到临时目录，仅复制 `skills/tracefs` 到客户端实际发现 Skill 的位置。保留仓库根目录供下一步使用。GitHub 网页打不开时可用 [仓库压缩包](https://codeload.github.com/Eric-huang799/TraceFS/zip/refs/heads/main)。
+请从 [v1.2.0beta1 标签](https://github.com/Eric-huang799/TraceFS/tree/v1.2.0beta1/skills/tracefs) 获取完整的 `skills/tracefs` 目录并安装到客户端。核心使用发布页配套的源码包，请勿混用公开旧版。受管权限的有效期和撤销需要这次配套的新版 Skill。
 
 | 当前客户端 | 个人安装目录 |
 | --- | --- |
@@ -40,7 +40,7 @@ python -I -S -B -X utf8 $tool status
 
 当用户仅授权了图库或归档时，去掉 `--folder $folder`，改传相应参数。所有选定范围在一次 `setup` 中给出。已有范围相同可重复执行。更换授权需要用户明确确认全部新范围后加 `--replace`，未列出的旧范围将取消。
 
-- 省略 `--core` 时自动复用本安装的已校验核心，或检查仓库及桌面 `TraceFS` 源码。独立便携版用户若缺源码，由 Agent 从 [官方 v1.1.5beta 源码包](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.5beta/TraceFS-1.1.5beta-source.zip) 取回 ZIP，将其绝对路径作为 `--core`。脚本会校验源码包和核心内容，只缓存 Python 代码与模型配置。校验失败就停止，不跳过检查。
+- 省略 `--core` 时自动复用本安装的已校验核心，或检查仓库及桌面 `TraceFS` 源码。请使用发布页配套的 `TraceFS-1.2.0beta1-source.zip` 或对应的开发仓库，将绝对路径作为 `--core`。脚本会校验源码包和核心内容，只缓存 Python 代码与模型配置。校验失败就停止，不跳过检查。
 - `images` 使用桌面版已有的视觉索引和本机推理环境。需要时在 `setup` 增加 `--models` 指向含 `Qwen3-VL-Embedding-2B` 的目录，可用 `TRACEFS_VISUAL_PYTHON` 指向已安装视觉依赖的解释器。若没有相应模型或索引，告知用户[准备步骤](https://github.com/Eric-huang799/TraceFS/blob/main/docs/local-ai.md)，仅继续已获授权且可用的功能。首次图像查询应留出模型加载时间。
 - 只有用户明确同意把授权文件夹归档到授权归档库时，才加 `--snapshot`。它只增加建立本地快照的能力，不增加删除、GC、恢复或执行代码的能力；`snapshot` 工具仍受维护锁和 64 MiB 规则约束。
 

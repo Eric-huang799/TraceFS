@@ -103,9 +103,11 @@ def _serve(pipe,root,runtime,scratch,cpu):
 
 class NativeProvider:
     def __init__(self):
+        from ..edition import current, require_visual
+        require_visual()
         self.root=model_dir()
         self.runtime=runtime_file()
-        self.cpu=os.environ.get("TRACEFS_CPU")=="1"
+        self.cpu=current()["tier"]=="Dorian" or os.environ.get("TRACEFS_CPU")=="1"
         self.process=self.pipe=self.scratch=None
         self.validated=set()
         self.stamps={}

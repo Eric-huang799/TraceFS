@@ -62,14 +62,20 @@ async def check(args, tmp):
         names=sorted(t.name for t in tools)
         assert all(t.annotations.readOnlyHint and not t.annotations.destructiveHint
                    for t in tools if t.name!="tracefs_snapshot_create")
-        assert len(tools)==((4 if args.visual else 3)+(1 if args.snapshot else 0)), names
+        expected_tools = {"tracefs_find_files", "tracefs_search_archive", "tracefs_trace_output",
+                          "tracefs_compare_snapshots", "tracefs_file_history", "tracefs_get_lineage"}
+        if args.visual:
+            expected_tools.add("tracefs_search_images")
+        if args.snapshot:
+            expected_tools.add("tracefs_snapshot_create")
+        assert names == sorted(expected_tools), names
 
         async def query(name, **kw):
             data = await session.call_tool("tracefs_"+name,kw)
             assert not data.isError,data.content
             result=data.structuredContent
             assert result is not None and "data:image/" not in str(result)
-            assert str(tmp) not in str(result)
+            assert str(tmp) not in json.dumps(result, ensure_ascii=False).replace("\\\\", "\\")
             return result
 
         webp=await query("find_files",query="file: ext:webp")
@@ -95,6 +101,19 @@ async def check(args, tmp):
         assert answers==expected,(answers,expected)
         assert (await session.call_tool("tracefs_trace_output",{"sha256":"bad"})).isError
         assert (await session.call_tool("tracefs_search_archive",{"query":"a","limit":51})).isError
+        delta=await query("compare_snapshots", before="V1", after="V2", kind="modified")
+        assert {r["path"] for r in delta["items"]} == {"plot.py", "loss.png"}
+        assert delta["complete"] and delta["summary"]["unchanged"] == 1
+        history=await query("file_history", label="V1", path="loss.png", limit=1)
+        assert history["total"] == 2 and history["items"][0]["label"] == "V2"
+        older=await query("file_history", label="V1", path="loss.png", offset=history["next_offset"])
+        assert older["items"][0]["label"] == "V1"
+        parents=await query("get_lineage", sha256=by_label["V1"])
+        assert parents["total"] == 4
+        assert {r["source_role"] for r in parents["items"]} == {"script", "input"}
+        children=await query("get_lineage", sha256=data[0]["sha256"], direction="downstream")
+        assert {r["target"] for r in children["items"]} == set(by_label.values())
+        assert (await session.call_tool("tracefs_file_history",{"label":"V1","path":"../outside"})).isError
         if args.snapshot:
             snap=await query("snapshot_create",label="agent-live")
             assert snap["label"]=="agent-live" and snap["files"]>0, snap
@@ -109,7 +128,7 @@ async def check(args, tmp):
             assert mixed["total"]==1
             assert (await query("search_images",query="蓝色 ext:gif"))["total"]==0
             assert (await session.call_tool("tracefs_search_images",{"reference":"../outside.png"})).isError
-        print(json.dumps(dict(version=VERSION,tools=names,checks=len(answers),visual=args.visual,
+        print(json.dumps(dict(version=VERSION,tools=names,checks=len(answers),audit_checks=3,visual=args.visual,
                               packaged=bool(args.exe),passed=True)),flush=True)
 
 

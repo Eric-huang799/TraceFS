@@ -30,6 +30,8 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
+from . import edition
+
 MODEL_NAME = "Qwen3-VL-Embedding-2B"
 CONFIG_NAME = "visual-runtime.json"
 RUNTIME_DIR = Path("runtime") / "visual-py312"
@@ -343,12 +345,15 @@ def portable_pythons(home):
 
 def probe(python, timeout=PROBE_TIMEOUT, temp=None, cancel=None):
     """Run the interpreter once and report whether the worker's imports work."""
+    limits = edition.require_visual()
     if cancel is not None and cancel.is_set():
         raise SetupCancelled("已取消")
     python = Path(python)
     if not python.is_file():
         return {"ok": False, "error": "解释器不存在"}
     env = dict(os.environ)
+    if limits["tier"] == "Dorian":
+        env.update(CUDA_VISIBLE_DEVICES="-1", OMP_NUM_THREADS="2", MKL_NUM_THREADS="2")
     for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP"):
         env.pop(key, None)
     if temp is not None:
@@ -643,6 +648,7 @@ def find_model(home, manifest, *, cancel=None, report=None):
 
 def fetch(url, part, size, expected, *, cancel=None, progress=None, attempts=5):
     """Resume into part until it has the expected size and SHA-256."""
+    edition.require_download()
     part = Path(part)
     error = ""
     for attempt in range(1, attempts + 1):
@@ -733,6 +739,7 @@ def safe_extract(archive, dest):
 
 
 def install_runtime(home, runtime, *, report=None, cancel=None):
+    edition.require_download()
     report = report or _noop
     home = Path(home)
     directory = home / RUNTIME_DIR
@@ -762,11 +769,13 @@ _MODEL_LOCK = threading.Lock()
 
 
 def download_model(target, manifest, *, report=None, cancel=None):
+    edition.require_download()
     with _MODEL_LOCK:
         return _download_model(target, manifest, report=report, cancel=cancel)
 
 
 def _download_model(target, manifest, *, report=None, cancel=None):
+    edition.require_download()
     report = report or _noop
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
@@ -840,6 +849,7 @@ def _download_model(target, manifest, *, report=None, cancel=None):
 
 
 def install(home, *, report=None, cancel=None):
+    edition.require_download()
     home = Path(home)
     home.mkdir(parents=True, exist_ok=True)
     report = report or _noop

@@ -1,4 +1,22 @@
-# TraceFS 1.1.5beta 验证记录
+# TraceFS 本机验证
+
+1.2.0beta1 在 Windows x64 上通过 365 项 Python 测试（含 11 项 Skill 测试）与 39 项 Rust 测试。使用独立样例验证打包的四个搜索来源、后台进程、权限撤销、实验导出和离线校验、PDF 与图片文字识别、WSL 及视觉模型。详见[逐项自检与程序摘要](../performance/self-test-1.2.0beta1.json)。
+
+四档桌面版在同一台 Windows 11 x64 电脑上按各自策略运行打包自检。四种 Agent 内核分别验证 CLI 档位与下载限制。使用模拟硬件测试内存和显存边界，未覆盖不同型号的低端实机。
+
+1.2.0alpha2 真实 C 盘扫描约 378 万项，冷启动 112.15 秒。已有缓存时首个探测结果约 0.80 秒，校准完成耗时 38.49 秒。跳过 9,268 个条目或目录。一次测试无法代表所有设备，参见[汇总记录](../performance/disk-1.2.0alpha2.json)。
+
+在已有相应模型、语言包和发行版的机器上可运行以下自检。测试使用临时样例。`--readers` 需要简体中文 OCR 语言和微软雅黑字体。未配置相关功能时可省略对应参数。
+
+```powershell
+.\TraceFS.exe --self-test --readers --visual --ai --wsl Ubuntu-24.04
+python -B -m tests.managed_mcp_live --exe .\TraceFS-Agent.exe
+python -B -m tests.mcp_live --visual --snapshot --exe .\TraceFS-Agent.exe
+```
+
+[历史版本 1.2.0alpha1 自检](../performance/self-test-1.2.0alpha1.json)
+
+## TraceFS 1.1.5beta 历史验证记录
 
 Windows 11 x64，Python 3.12，NVIDIA GeForce RTX 5080 Laptop GPU。应用程序的 SHA-256 与自检输出见[原始记录](../performance/self-test-1.1.5beta.json)。
 

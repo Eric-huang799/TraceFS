@@ -67,7 +67,7 @@ function nav(){
  $('#library').title=db.repo;
  $('#librarySub').textContent=!db.repo?'选择归档库':`本地 · ${db.snaps.length} 个快照`;
  $('#scopeTitle').textContent=state.label?`快照 ${state.label}`:kinds[state.kind][0];
- $('#navigation').innerHTML='<h3>本机</h3><button id="diskNav">'+icon('search')+'<span>全磁盘</span><small id="driveCount"></small></button><h3>归档库</h3>'+Object.entries(kinds).map(([key,[name,k]])=>{
+ $('#navigation').innerHTML='<h3>本机</h3><button id="unifiedNav" title="统一搜索 · Ctrl + K">'+icon('search')+'<span>统一搜索</span><small>Ctrl K</small></button><button id="diskNav">'+icon('folder')+'<span>全磁盘</span><small id="driveCount"></small></button><h3>归档库</h3>'+Object.entries(kinds).map(([key,[name,k]])=>{
   const count=key==='all'?db.total:key==='latest'?'':(db.counts[key]||0);
   return `<button data-kind="${key}" class="${!state.label&&state.kind===key?'selected':''}">${icon(k)}<span>${name}</span><small>${count===''?'':count.toLocaleString()}</small></button>`
  }).join('')+'<h3>快照<span class="hint">右键管理</span></h3>'+db.snaps.map((s,i)=>`<button class="snap ${state.label===s.label?'selected':''}" title="${esc(s.label+' · '+s.environment+' · '+fmtDate(s.created,true))}" data-snap="${i}">${icon('history')}<span>${esc(s.label)}</span><small>${esc(s.environment.replace(/^wsl:/,'').replace(/^local-/,'本地 '))}</small></button>`).join('');
@@ -81,6 +81,7 @@ function word(){
  $('#clearQuery').hidden=!has;$('#key').hidden=has;
 }
 async function activate(db,label=null){
+ if(state.db?.repo!==db.repo){archiveViews.resetMonitor();archiveViews.resumeMonitor()}
  forgetResults();state.db=db;resetFilter();state.label=label;
  document.body.classList.remove('reveal');
  nav();await find();
@@ -228,6 +229,7 @@ function drawDetail(){
   <span>原始路径</span><div><b dir="auto" class="truncate" title="${esc(loc)}">${esc(displayPath(loc))}</b><button class="square" id="copyPath" title="复制路径">${icon('copy')}</button></div>
   <span>SHA-256</span><div><b class="hash" title="${esc(r.sha256)}">${crop(r.sha256)}</b><button class="square" id="copy" title="复制完整 SHA-256">${icon('copy')}</button></div>
  </div>
+ <div id="avChecks"><button id="fileHistory">${icon('history')}文件历史</button><button id="relations">${icon('run')}文件血缘</button></div>
  <div class="sectionHead">关联运行${info.runs.length?`<span class="dim">${info.runs.length} 条</span>`:''}</div>
  ${runs||'<p class="dim">没有匹配的成功运行记录</p>'}
  ${info.runs.length>1?'<p class="dim">多次运行的输出相同，无法唯一归因。</p>':''}`;
@@ -237,6 +239,8 @@ function drawDetail(){
  $('#same')?.addEventListener('click',same);
  $('#live')?.addEventListener('click',()=>chooseRow(state.index,true));
  $('#preview').onclick=$('#zoom').onclick=zoom;
+ $('#fileHistory').onclick=()=>archiveViews.history(r);
+ $('#relations').onclick=()=>archiveViews.flow(r);
  $$('.run').forEach(b=>b.onclick=()=>evidence(info.runs[+b.dataset.run]));
 }
 async function copy(text,msg){
@@ -271,6 +275,10 @@ function evidence(run){
  const roles={script:'脚本',input:'输入',output:'输出',config:'配置'};
  modal('运行 '+run.run,`<p>${esc(run.environment)}　·　${esc(run.label)}　·　${run.evidence==='observed'?'自动记录':'人工补录'}</p><br>`+
  run.files.map((f,i)=>`<div class="evidence"><span>${roles[f.role]||'文件'}</span><span>${esc(f.path)}${f.role==='output'&&run.changes?.[f.path]?`<small class="basis">${esc(reason[run.changes[f.path]])}</small>`:''}</span><button data-file="${i}" title="复制完整摘要">${esc(crop(f.sha256))}${icon('copy')}</button></div>`).join('')+'<p class="copyMsg dim">单击摘要即可复制</p>');
+ const check=document.createElement('button');
+ check.className='secondary';check.id='checkRun';check.textContent='检查实验材料';
+ check.onclick=()=>archiveViews.checkRun(run);
+ sheet.querySelector('.error').before(check);
  $$('[data-file]').forEach(b=>b.onclick=()=>copy(run.files[+b.dataset.file].sha256,'已复制完整 SHA-256'))
 }
 function inputRow(id,title,initial='',pick='',placeholder=''){
@@ -303,8 +311,9 @@ function create(preset={}){
  ${inputRow('repo','归档库',preset.repo||db?.default||'','选择与源目录分开的归档库')}
  ${inputRow('label','快照名称',preset.label||'S'+timestamp())}
  <label><input id="only" type="checkbox">仅保存摘要索引</label>
+ <label id="sizeChoice">单文件归档上限 <input class="avLimit" type="number" min="0" step="1" id="maxMiB" value="64"> MiB</label>
  <label><input id="bestEffort" type="checkbox">跳过链接、无法读取或正在变化的项目（整盘快照建议勾选）</label>
- <p class="dim" id="limit">默认归档不超过 64 MiB 的单个文件，超出部分只记录摘要。</p>`,'<button class="primary" id="submit">创建快照</button>');
+ <p class="dim" id="limit">超过上限的文件仅记录摘要。提高上限会增加磁盘占用。</p>`,'<button class="primary" id="submit">创建快照</button>');
  const mode=linux=>{
   $('#linux').classList.toggle('on',linux);$('#local').classList.toggle('on',!linux);
   $('#distroWrap').hidden=!linux;$('[data-dir="source"]').hidden=linux;
@@ -312,7 +321,7 @@ function create(preset={}){
   $('#bestEffort').disabled=linux;if(linux)$('#bestEffort').checked=false
  };
  $('#linux').onclick=()=>mode(true);$('#local').onclick=()=>mode(false);
- $('#only').onchange=()=>$('#limit').textContent=$('#only').checked?'仅保存内容摘要，无法从摘要还原原始文件。':'默认归档不超过 64 MiB 的单个文件，超出部分只记录摘要。';
+ $('#only').onchange=()=>{$('#sizeChoice').hidden=$('#only').checked;$('#limit').textContent=$('#only').checked?'仅保存内容摘要，无法从摘要还原原始文件。':'超过上限的文件仅记录摘要。提高上限会增加磁盘占用。'};
  $('#source').oninput=()=>{if($('#distroWrap').hidden&&/^[A-Za-z]:[\\/]?$/.test(val('source')))$('#bestEffort').checked=true};
  bindPickers();
  if(/^[A-Za-z]:[\\/]?$/.test(val('source')))$('#bestEffort').checked=true;
@@ -321,7 +330,9 @@ function create(preset={}){
   const distro=$('#distroWrap').hidden?'':val('distro');
   if(!$('#distroWrap').hidden&&!distro){showError(new Error('请填写发行版名称'));return}
   const label=val('label');
-  const params={source:val('source'),repo:val('repo'),label,distro,only:$('#only').checked,bestEffort:$('#bestEffort').checked};
+  const maxMiB=$('#only').checked?64:$('#maxMiB').valueAsNumber;
+  if(!Number.isSafeInteger(maxMiB)||maxMiB<0){showError('单文件归档上限必须是非负整数');return}
+  const params={maxMiB,source:val('source'),repo:val('repo'),label,distro,only:$('#only').checked,bestEffort:$('#bestEffort').checked};
   (async()=>{
    try{
     mutating=true;
@@ -410,7 +421,7 @@ async function finishTask(kind,ctx,t){
    const db=await call('open',{path:ctx.repo});
    await activate(db,ctx.label);
    const skipped=result.skipped||0;
-   notify('已创建快照 '+ctx.label+(skipped?`，跳过 ${skipped} 项，可在快照详情中查看`:''));
+   notify('已创建快照 '+ctx.label+(result.index_only?`，${result.index_only} 项仅摘要`:'')+(skipped?`，跳过 ${skipped} 项，可在快照详情中查看`:''));
   }else if(kind==='delete'){
    if(t.cancelled&&!result.snapshot_removed){notify('已取消删除快照');return}
    await refreshIndex(ctx.keepLabel);
@@ -459,7 +470,7 @@ function snapshotRename(label){
  });
 }
 async function snapshotDelete(label){
- let info;try{info=await call('snapshotInfo',{label})}catch(e){showError(e);return}
+ let info;try{info=await call('snapshotInfo',{label,forDelete:true})}catch(e){showError(e);return}
  modal('删除快照',`<p><b>${esc(label)}</b>　·　${diskCount(info.files)} 个文件　·　占用 ${fmtSize(info.bytes)}</p>
  <p>删除后可释放约 <b>${fmtSize(info.reclaimable)}</b>；与其它快照共享的 ${fmtSize(info.shared)} 会保留。</p>
  <label><input id="keepObjects" type="checkbox">保留归档对象（只删除快照记录，不立即释放空间，可用「统计与清理」回收）</label>
@@ -469,7 +480,7 @@ async function snapshotDelete(label){
   (async()=>{
    try{
     mutating=true;
-    await call('deleteSnapshotAsync',{label,keepObjects:$('#keepObjects').checked});
+    await call('deleteSnapshotAsync',{label,confirmation:info.confirmation,keepObjects:$('#keepObjects').checked});
     await watchTask('delete',{label,keepLabel:state.label===label?null:state.label});
    }catch(e){mutating=false;showError(e)}
   })()
@@ -552,6 +563,8 @@ function snapshotMenu(index,x,y){
  if(!menu('snapMenu',`<p>${esc(snap.label)}　·　${esc(snap.environment)}</p>
   <button id="snapOpen">${icon('search')}仅在此快照中搜索</button>
   <button id="snapDetails">${icon('info')}快照详情…</button>
+  <button id="snapCompare">${icon('history')}对比快照…</button>
+  <button id="snapDocs">${icon('docs')}搜索快照正文…</button>
   <button id="snapRestore">${icon('restore')}恢复整份快照…</button>
   <button id="snapRename">${icon('edit')}重命名…</button>
   <button id="snapCopy">${icon('copy')}复制标签</button>
@@ -559,9 +572,11 @@ function snapshotMenu(index,x,y){
   <hr><button id="snapDelete" class="danger">${icon('trash')}删除快照…</button>`))return;
  const el=$('#menu');
  el.style.left=Math.max(8,Math.min(x,innerWidth-244))+'px';
- el.style.top=Math.max(8,Math.min(y,innerHeight-300))+'px';
+ el.style.top=Math.max(8,Math.min(y,innerHeight-el.offsetHeight-8))+'px';
  $('#snapOpen').onclick=()=>{closeMenu();openSnapshot(snap.label)};
  $('#snapDetails').onclick=()=>{closeMenu();snapshotDetails(snap.label)};
+ $('#snapCompare').onclick=()=>archiveViews.choose(snap.label);
+ $('#snapDocs').onclick=()=>archiveViews.documents(snap.label);
  $('#snapRestore').onclick=()=>{closeMenu();snapshotRestore(snap.label)};
  $('#snapRename').onclick=()=>{closeMenu();snapshotRename(snap.label)};
  $('#snapCopy').onclick=()=>{copy(snap.label,'已复制快照标签');closeMenu()};
@@ -572,6 +587,7 @@ async function libraryCleanup(){
  if(!state.db?.repo)return;
  const repo=state.db.repo;
  const finishPreview=finished=>{
+  if(state.db?.repo!==repo||sheet.open){notify('请重新打开归档库统计');return}
   if(finished.cancelled||!finished.result){notify('已取消统计');return}
   cleanupDialog(repo,finished.result);
  };
@@ -597,6 +613,7 @@ function cleanupDialog(repo,preview){
  $('#submit').disabled=!preview.objects&&!preview.contents;
  $('#submit').onclick=()=>{
   if(mutating)return;
+  if(state.db?.repo!==repo){showError('归档库已变化，请重新统计');return}
   (async()=>{
    try{
     mutating=true;
@@ -619,12 +636,23 @@ function menu(cls,html){
  el.hidden=false;return true
 }
 function libraryMenu(){
- if(!menu('libraryMenu',`<p>${esc(state.db?.repo||'尚未选择归档库')}</p><hr><button id="openLib">${icon('folder')}打开归档库…</button><button id="libClean">${icon('info')}归档库统计与清理…</button><hr><button id="help">${icon('help')}使用说明</button>`))return;
+ if(!menu('libraryMenu',`<p>${esc(state.db?.repo||'尚未选择归档库')}</p><hr><button id="openLib">${icon('folder')}打开归档库…</button>
+  <button id="libCompare">${icon('history')}对比快照…</button>
+  <button id="libDocs">${icon('docs')}搜索快照正文…</button>
+  <button id="libHealth">${icon('verified')}归档库体检…</button>
+  <button id="libProtect">${icon('clock')}自动保护…</button>
+  <button id="verifyBundle">${icon('verified')}校验实验材料包…</button>
+  <button id="libClean">${icon('info')}归档库统计与清理…</button><hr><button id="help">${icon('help')}使用说明</button>`))return;
  $('#openLib').onclick=async()=>{closeMenu();const path=await call('pickDir',{title:'打开归档库，选择包含 catalog.sqlite3 的目录'});if(path)await changeLibrary('open',{path})};
+ $('#libCompare').onclick=()=>archiveViews.choose();
+ $('#libDocs').onclick=()=>archiveViews.documents(state.label);
+ $('#libHealth').onclick=()=>{closeMenu();archiveViews.health()};
+ $('#libProtect').onclick=()=>{closeMenu();archiveViews.protect()};
+ $('#verifyBundle').onclick=()=>{closeMenu();reproduceUI.verify()};
  $('#libClean').onclick=()=>{closeMenu();libraryCleanup()};
  $('#help').onclick=()=>{
   closeMenu();
-  modal('TraceFS　'+state.db.version,`<p>按文件名、路径或后缀搜索。只记得画面时，选择「视觉搜图」。</p>
+  modal('TraceFS　'+state.db.version,`<p>按文件名、路径或后缀搜索。${state.edition.visual?'只记得画面时，选择「视觉搜图」。':''}</p>
   <div class="pathList">ext:webp　仅查 WebP<div>path:results　按路径查找</div></div><br>
   <p>先创建快照，再按文件内容反查和恢复历史版本。</p><br>
   <p class="dim">Ctrl F 搜索　·　Ctrl N 新建快照　·　空格 预览　·　Esc 返回</p>`)
@@ -639,9 +667,23 @@ function density(mode){
 function optionMenu(){
  const selectedMode=localStorage.getItem('density')||'normal';
  if(!menu('options','<p>显示方式</p>'+[['normal','标准三栏'],['compact','紧凑列表'],['wide','大图预览']].map(([value,title])=>`<button data-mode="${value}">${title}<span class="spacer"></span>${value===selectedMode?icon('check'):''}</button>`).join('')+'<hr><button id="pickMore">'+icon('folder')+'打开归档库…</button><button id="mcpOpen">'+icon('code')+'Agent 接入（MCP）…</button>'))return;
+ $('#menu').insertAdjacentHTML('beforeend','<button id="permissionsOpen">'+icon('verified')+'Agent 权限管理…</button>');
+ $('#permissionsOpen').onclick=()=>{closeMenu();openPermissions()};
+ $('#menu').insertAdjacentHTML('beforeend','<hr><button id="aboutEdition">'+icon('info')+'版本与硬件…</button>');
+ $('#aboutEdition').onclick=showEdition;
  $$('[data-mode]').forEach(b=>b.onclick=()=>density(b.dataset.mode));
  $('#pickMore').onclick=()=>{libraryMenu();$('#openLib').click()};
  $('#mcpOpen').onclick=()=>{closeMenu();openMcp()};
+}
+function showEdition(){
+ const d=state.edition,h=d.hardware||{},gib=n=>n?(n/1024).toFixed(1)+' GiB':'未检测到';
+ const rows=[['安装档位',d.edition],['实际运行',d.tier],['本机推荐',d.recommended],
+   ['处理器',h.cpu_count?h.cpu_count+' 个逻辑处理器':'未检测到'],['系统内存',gib(h.ram_mib)],
+   ['显示设备',h.name||'未检测到'],['独立显存',gib(h.vram_mib)],
+   ['视觉检索',!d.visual?'关闭':d.tier==='Dorian'?'按需使用本机模型':'可使用本机模型'],
+   ['Qwen 下载',d.qwen_download?'手动启用':'关闭']];
+ modal('TraceFS · '+state.db.version,`<dl id="editionRows">${rows.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
+  <p>${esc(d.reason||'程序根据本机可用资源调整运行参数。')}</p>`)
 }
 async function openMcp(){
  try{mcpDialog(await call('mcp',{action:'status'}))}catch(e){showError(e)}
@@ -654,16 +696,23 @@ function mcpDialog(s){
  const states=s.states||[];
  const statePicker=states.length>1?`<label class="mcpCheck">Skill 授权位置</label><div class="formInput"><select id="mcpState">${states.map(x=>`<option value="${esc(x.path)}" ${x.path===s.skill_state?'selected':''}>${esc(x.label)}${x.exists?'（已配置）':'（未配置）'}</option>`).join('')}</select></div><p class="dim">发现 ${states.length} 个 TraceFS Skill 授权位置；本次只修改选中的这一份。</p>`:'';
  const prompt=s.prompt?`<p class="dim">把下面的提示词粘贴给你自己的 Agent，由它按自己的客户端格式完成接入；TraceFS 不会写入任何客户端配置，也不会监听端口。</p><textarea id="mcpPrompt" readonly>${esc(s.prompt)}</textarea><div class="buttons" style="margin-top:8px"><button class="secondary" id="mcpCopy">${icon('copy')}复制提示词</button><button class="secondary" id="mcpCopyConfig">复制配置 JSON</button></div>`:'<p class="dim">当前关闭：不会在本机生成 MCP 提示词或配置片段。勾选开关、选择范围并保存后才会生成。</p>';
- modal('Agent 接入（MCP）',`<p class="dim">默认关闭。开启后只在本机生成 MCP 接入提示词和配置片段，不自动改动任何客户端配置，也不注册系统服务或开放网络端口。</p>
- <p class="dim">关闭开关只删除本机生成的提示词/配置片段，不会断开已接入的客户端，也不会撤销 Skill 的 scopes.json。</p>
- <label class="mcpCheck"><input id="mcpEnabled" type="checkbox" ${s.enabled?'checked':''}>启用 Agent 接入（MCP）</label>
+ const until=s.expires_at&&!s.expired?new Date(s.expires_at).toLocaleString():'';
+ modal('Agent 接入（MCP）',`<p class="dim">启用并保存后会生成新的受管配置。请将新配置复制到客户端并重新连接，旧的受管配置随即失效。</p>
+ <p class="dim">关闭受管 MCP 会保留 Skill 授权。旧版或手动指定目录的服务需在客户端中单独停用。</p>
+ <label class="mcpCheck"><input id="mcpEnabled" type="checkbox" ${s.enabled?'checked':''}>允许受管 MCP 访问并生成配置</label>
  ${statePicker}
  <div class="pathList"><div>Agent：${esc(s.agent_exe)}</div><div>共享 Skill 授权：${esc(s.scopes_file)}</div><div class="dim">授权范围会同时写入 Skill 的 scopes.json；MCP 与 Skill 共用这些范围。</div></div>
- ${row('mcpFolder','文件夹（--folder，查找文件名）','tracefs_find_files',s.scopes.folder)}
- ${row('mcpGallery','图库（--gallery，视觉搜图）','tracefs_search_images',s.scopes.gallery)}
- ${row('mcpRepo','归档库（--repo，查询与追溯）','tracefs_search_archive、tracefs_trace_output',s.scopes.repo)}
- <label class="mcpCheck"><input id="mcpSnapshot" type="checkbox" ${s.scopes.snapshot?'checked':''}>允许 Agent 建立快照<span class="hint">需要同时授权文件夹和归档库；只可建立快照，不能删除或恢复</span></label>
- <p class="dim">关闭总开关不会撤销这里的快照写权限；已接入的客户端仍可继续写入。要撤销，请取消勾选「允许 Agent 建立快照」并保存。</p>
+ ${row('mcpFolder','文件夹','查找文件名',s.scopes.folder)}
+ ${state.edition.visual||s.scopes.gallery?row('mcpGallery','图库',state.edition.visual?'在已建索引的图库中搜图':'此档不提供视觉工具，可移除原授权',s.scopes.gallery):''}
+ ${row('mcpRepo','归档库','归档查询、反查、快照对比、文件历史、血缘',s.scopes.repo)}
+ <label for="mcpDuration">受管 MCP 和 Skill 共享有效期</label>
+ <select id="mcpDuration" class="tfPermSelect">
+ ${until?`<option value="-1">沿用至 ${esc(until)}</option>`:''}
+ ${s.expired?'<option value="-1">已过期，重新授权请选择有效期</option>':''}
+ <option value="0">长期，直到手动撤销</option><option value="60">1 小时</option><option value="480">8 小时</option><option value="1440">24 小时</option><option value="10080">7 天</option>
+ </select>
+ <label class="mcpCheck"><input id="mcpSnapshot" type="checkbox" ${s.scopes.snapshot&&!s.expired?'checked':''}>允许 Agent 建立快照<span class="hint">需要文件夹和归档库，不能删除或恢复</span></label>
+ <p class="dim">仅授权必要的目录。可在「Agent 权限管理」中单独撤销快照许可或清除共享授权。</p>
  ${prompt}`,'<button class="primary" id="submit">保存</button>');
  bindPickers();
  if($('#mcpState'))$('#mcpState').onchange=()=>locked(async()=>{
@@ -671,15 +720,16 @@ function mcpDialog(s){
  });
  ['mcpFolder','mcpGallery','mcpRepo'].forEach(id=>{
   const field=$('#'+id);
+  if(!field)return;
   field.oninput=()=>{if(field.value.trim())$('#'+id+'On').checked=true};
  });
  if($('#mcpCopy'))$('#mcpCopy').onclick=()=>copy(s.prompt,'接入提示词已复制');
  if($('#mcpCopyConfig'))$('#mcpCopyConfig').onclick=()=>copy(s.config,'MCP 配置已复制');
  $('#submit').onclick=()=>locked(async()=>{
   const folder=$('#mcpFolderOn').checked?val('mcpFolder'):'';
-  const gallery=$('#mcpGalleryOn').checked?val('mcpGallery'):'';
+  const gallery=$('#mcpGalleryOn')?.checked?val('mcpGallery'):'';
   const repo=$('#mcpRepoOn').checked?val('mcpRepo'):'';
-  const next=await call('mcp',{action:'save',enabled:$('#mcpEnabled').checked,folder,gallery,repo,snapshot:$('#mcpSnapshot')?.checked||false,skill_state:$('#mcpState')?.value||s.skill_state||''});
+  const next=await call('mcp',{action:'save',enabled:$('#mcpEnabled').checked,folder,gallery,repo,snapshot:$('#mcpSnapshot')?.checked||false,duration_minutes:Number($('#mcpDuration').value),skill_state:$('#mcpState')?.value||s.skill_state||''});
   mcpDialog(next);
  });
 }
@@ -692,6 +742,7 @@ async function inputKey(e){
  if(e.isComposing||mutating)return;
  if(sheet.open){if(e.key===' '&&sheet.classList.contains('large')){e.preventDefault();sheet.close()}return}
  if(e.key==='Escape'){closeMenu();document.body.classList.remove('reveal');return}
+ if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();openUnified();return}
  if(e.ctrlKey&&['o','f','n'].includes(e.key.toLowerCase())){
   e.preventDefault();
   if(e.key.toLowerCase()==='f'){$('#query').focus();$('#query').select()}
@@ -713,6 +764,7 @@ function setup(){
  $$('[data-native]').forEach(b=>b.onclick=()=>call(b.dataset.native));
  $('#navigation').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.id==='unifiedNav')return openUnified();
   forgetResults();
   if(b.id==='diskNav')return enterDisk();
   resetFilter();document.body.classList.remove('reveal');
@@ -781,6 +833,9 @@ async function diagnostics(){
  };
  try{
   assert(state.db?.demo && state.rows.length===9,'sample library '+($('#list').textContent||'').slice(0,100));
+  assert(!!state.edition.edition&&$('#visualSearch').hidden===!state.edition.visual,'edition and visual scope');
+  showEdition();assert($('#editionRows').textContent.includes(state.edition.tier),'edition details');
+  sheet.close();
   assert(!$('#demo')&&state.db.version,'version and menu');
   assert(state.info.preview?.image&&state.info.runs.length===2,'image and attribution');
   await delay(350);await call('capture');
@@ -788,6 +843,42 @@ async function diagnostics(){
   await chooseRow(6);assert($('.spread td'),'csv preview');
   await find();await delay(70);
   $('.run').click();assert($$('.evidence').length===3,'run roles');
+  $('#checkRun').click();await until('.avMaterial');
+  assert($$('.avMaterial').length===3,'run material verification');
+  $('#rpExport').click();await until('#rpTarget');
+  $('#rpTarget').value=state.db.repo.slice(0,-9)+'\\复现检查-'+Date.now();
+  $('#rpSubmit').click();await until('#rpCopy');
+  assert($('.rpDigest').textContent.length===64,'experiment export');
+  $('#rpVerify').click();$('#rpSubmit').click();await until('.rpDigest');
+  assert($('#sheet h2').textContent==='材料校验通过','bundle verification');
+  sheet.close();
+  $('#unifiedNav').click();$('#uText').value='loss';await $('#uSearch').onclick();
+  assert(['disk','archive','documents'].every(k=>document.querySelector('[data-source="'+k+'"]')),'unified results '+$('#uRows').textContent.slice(0,100));
+  await delay(260);await call('capture');
+  $('[data-source="documents"]').click();await until('.avPreview');
+  $('.avBack').click();await until('[data-source="archive"]');
+  sheet.close();
+  $('#fileHistory').click();await until('.avTime');
+  assert($$('.avTime').length>=1,'version timeline');
+  sheet.close();
+  $('#relations').click();await until('[data-edge]');
+  await delay(240);await call('capture');
+  $('[data-edge]').click();await until('#avFocus');
+  sheet.close();
+  archiveViews.choose('V2');$('#avGo').click();await until('.avChange');
+  assert($$('.avChange').length===2,'compare V1 and V2');
+  await delay(240);await call('capture');
+  $$('.avChange').find(el=>el.textContent.includes('plot.py')).click();await until('.avDiff');
+  assert($('.avDiff .del')&&$('.avDiff .add'),'file diff');
+  await delay(240);await call('capture');
+  $('.avBack').click();$$('.avChange').find(el=>el.textContent.includes('loss.png')).click();
+  await until('.avPreview img');assert($$('.avPreview img').length===2,'image pair');
+  await delay(240);await call('capture');
+  sheet.close();
+  archiveViews.documents('V1');$('#avQuery').value='color';$('#avSearch').click();
+  await until('.avMatch');assert($('.avMatch').textContent.includes('plot.py'),'snapshot content');
+  sheet.close();await archiveViews.health();await until('.avResult.ok');
+  await delay(240);await call('capture');
   sheet.close();
   $('#recover').click();$('#whole').click();
   const dest=state.db.repo.slice(0,-9)+'\\验收-'+Date.now();
@@ -807,6 +898,32 @@ async function diagnostics(){
   $('#submit').click();
   for(let i=0;i<300&&(mutating||state.label!=='Test'||state.rows.length!==3);i++)await delay(35);
   await until('#preview');assert(state.label==='Test'&&state.rows.length===3,'snapshot '+state.label+' '+state.rows.length);
+  await archiveViews.protect();
+  $('#avSource').value=dest;
+  await $('#avStart').onclick();
+  await until('#avStop');
+  let timer;
+  for(let n=0;n<100;n++){
+   timer=await call('protect');
+   if(!timer.busy)break;
+   await delay(50)
+  }
+  assert(timer.active&&!timer.changed&&timer.cycles===1&&timer.label==='Test','unchanged protection pass');
+  await $('#avStop').onclick();sheet.close();
+  for(let n=0;n<100&&(await call('protect')).active;n++)await delay(30);
+  assert(!(await call('protect')).active,'stop protection');
+  await archiveViews.protect();$('#avBackground').click();$('#avSource').value=dest;
+  await $('#avStart').onclick();await until('#avStop');
+  try{
+   for(let n=0;n<140;n++){
+    timer=await call('protect');
+    if(!timer.busy&&timer.cycles)break;
+    await delay(65)
+   }
+   assert(timer.background&&timer.active&&timer.cycles===1&&!timer.error,'independent background timer')
+  }finally{if($('#avStop'))await $('#avStop').onclick();sheet.close()}
+  for(let n=0;n<120&&(await call('protect')).active;n++)await delay(50);
+  assert(!(await call('protect')).active,'stop background timer');
   const snapBtn=$$('.snap').find(b=>b.textContent.includes('Test'));assert(snapBtn,'snapshot row');
   snapBtn.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:120,clientY:120}));
   assert(!$('#menu').hidden&&$('#snapDetails')&&$('#snapDelete'),'snapshot context menu');closeMenu();
@@ -837,6 +954,7 @@ async function diagnostics(){
   }
   await enterDisk();
   for(let n=0;n<80&&!(await disk('status')).ready;n++)await delay(40);
+  if(state.edition.visual){
   $('#query').value='蓝色折线 ext:webp';
   $('#describe').click();
   assert(val('thought')==='蓝色折线 ext:webp','transfer format from disk query');
@@ -869,6 +987,12 @@ async function diagnostics(){
   await $('#aiGo').onclick();
   assert($$('#aiResults article').length===1&&$('#aiResults .lead b').textContent==='curve.WEBP','format menu');
   sheet.close();
+  }else{
+   assert($('#describe').hidden,'disabled visual tools');
+   let rejected=false;
+   try{await call('visual',{action:'setup'})}catch(e){rejected=true}
+   assert(rejected,'visual installation must be blocked')
+  }
   $('#query').value='loss ext:png';await find();
   assert(state.total===2,'disk name query '+state.total);
   const v1=state.rows.findIndex(r=>basename(r.parent)==='V1');
@@ -882,17 +1006,35 @@ async function diagnostics(){
   const mcp0=await call('mcp',{action:'status'});
   assert(mcp0.enabled===false,'MCP default off');
   const mcpOn=await call('mcp',{action:'save',enabled:true,repo:state.db.repo});
-  assert(mcpOn.enabled&&mcpOn.config.includes('TraceFS-Agent.exe')&&mcpOn.config.includes('--repo')&&!mcpOn.config.includes('--folder'),'MCP prompt and scope');
+  assert(mcpOn.enabled&&mcpOn.config.includes('TraceFS-Agent.exe')&&mcpOn.config.includes('--managed')&&!mcpOn.config.includes('--folder')&&!mcpOn.config.includes('--repo')&&mcpOn.scopes.repo,'MCP prompt and scope');
+  await openPermissions();await until('#tfPermScope');
+  $('[data-perm="managed"]').click();await $('#tfPermSubmit').onclick();
+  assert(!(await call('mcp',{action:'status'})).enabled,'revoke managed access');
+  sheet.close();
   const mcpOff=await call('mcp',{action:'save',enabled:false,repo:state.db.repo});
   assert(!mcpOff.enabled&&mcpOff.prompt==='','MCP disable');
   const visualRoot=await call('visual',{action:'testRoot'});
   const visual=visualRoot?await checkVisual(visualRoot,assert,delay):null;
+  if(visual){
+   openUnified();$('#uText').value='蓝色曲线 ext:webp';
+   $('[data-u="visual"]').checked=true;
+   await $('#uSearch').onclick();
+   assert($('[data-source="visual"] img'),'unified visual results '+$('#uRows').textContent.slice(-150));
+   sheet.close();await vl('release')
+  }
   await call('finished',{ok:true,version:state.db.version,returnToResults:true,versions:state.total,width:innerWidth,height:innerHeight,restored:3,matched:2,disk:true,
-   webp:true,formatMenu:true,emptyFormat:true,webpModel:testOptions.get('ai')==='1',visual,mcp:true})
+   edition:state.edition.edition,tier:state.edition.tier,qwenDownload:state.edition.qwen_download,
+   webp:state.edition.visual,formatMenu:state.edition.visual,emptyFormat:state.edition.visual,webpModel:testOptions.get('ai')==='1',visual,mcp:true,
+   history:true,compare:true,relations:true,health:true,documents:true,checkRun:true,protection:true,
+   managedRevoke:true,unified:true,background:true,bundle:true})
  }catch(e){await call('finished',{ok:false,reason:errorMsg(e),stack:e.stack,detail:$('#sheet .error')?.textContent||$('#toast').textContent})}
 }
 async function start(){
  setup();
+ state.edition=await call('edition');
+ $('#editionName').textContent=state.edition.edition;
+ $('#editionName').title='实际运行档位 · '+state.edition.tier;
+ $('#visualSearch').hidden=$('#describe').hidden=!state.edition.visual;
  if(checkMode){
   await changeLibrary('start');
   if(!state.db||state.db.repo||state.db.total||$('#demo'))throw Error('Expected a clean start');
@@ -902,5 +1044,6 @@ async function start(){
   await new Promise(r=>setTimeout(r,250));await call('capture')
  }
  await changeLibrary(checkMode?'demo':'start');
+ await archiveViews.resumeMonitor();
  if(checkMode)await diagnostics()
 }

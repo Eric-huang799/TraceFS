@@ -83,6 +83,31 @@ class FileSkillTests(unittest.TestCase):
         self.assertEqual(created["label"], "SkillSnap")
         self.assertEqual(created["files"], 1)
 
+    def test_managed_skill_expiry_and_selected_revocation(self):
+        from unittest.mock import patch
+        from tracefs import catalog, mcp_setup
+        repo = self.home / "archive"
+        (self.root / "report.csv").write_text("test", encoding="utf8")
+        catalog.snapshot(repo, self.root, "initial")
+        profile = self.home / "TraceFS"
+        with patch.object(Path, "home", return_value=self.home), \
+             patch.object(mcp_setup, "agent_exe", return_value=Path(sys.executable)):
+            mcp_setup.save(profile, skill_state=str(self.state), enabled=True,
+                           folder=str(self.root), repo=str(repo), snapshot=True,
+                           duration_minutes=60)
+            self.assertEqual(self.call("snapshot", "--label", "A")["label"], "A")
+            mcp_setup.revoke(profile, str(self.state), "snapshot")
+            self.call("snapshot", "--label", "denied", ok=False)
+            self.assertEqual(self.call("files", "report")["total"], 1)
+            mcp_setup.revoke(profile, str(self.state), "managed")
+            self.assertEqual(self.call("archive", "report")["total"], 2)
+            cfg = mcp_setup.read_scopes(self.state)
+            mcp_setup.write_scopes(self.state, cfg, expires_at="2000-01-01T00:00:00+00:00")
+            self.assertIn("过期", self.call("files", "report", ok=False)["error"])
+            mcp_setup.revoke(profile, str(self.state), "all")
+            self.assertIn("撤销", self.call("archive", "report", ok=False)["error"])
+            self.assertFalse(list(self.state.glob("files-v1.sqlite3*")))
+
     def test_next_page_and_different_query_do_not_rewalk(self):
         for i in range(80):
             (self.root / f"item{i:02}.csv").touch()

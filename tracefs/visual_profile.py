@@ -1,5 +1,34 @@
 """Choose a safe automatic visual-encoder profile for the current GPU."""
 import math
+import os
+
+
+def available_memory():
+    """Return available physical RAM on Windows, without importing torch."""
+    if os.name != "nt":
+        return None
+    import ctypes
+
+    # MEMORYSTATUSEX starts with two DWORDs followed by seven DWORDLONGs.
+    memory = (ctypes.c_ulonglong * 8)()
+    memory[0] = ctypes.sizeof(memory)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+        return 0
+    return memory[2]
+
+
+def choose_device(tier, cuda_available, free_bytes, available_bytes):
+    if tier not in ("Development", "Lydian", "Ionian", "Dorian"):
+        raise ValueError("当前档位不启用视觉模型")
+    if tier == "Development":
+        return "cuda" if cuda_available else "cpu"
+    # The 2B checkpoint alone is almost 4 GiB in FP16. Reserve workspace for
+    # activations and the driver, and never try to fit it on a full 4 GiB GPU.
+    if tier != "Dorian" and cuda_available and _gib(free_bytes) >= 4.75:
+        return "cuda"
+    if available_bytes is not None and _gib(available_bytes) < 10:
+        raise ValueError("可用显存不足或当前为 CPU 档，加载本地视觉模型需要至少 10 GiB 可用内存")
+    return "cpu"
 
 
 def _gib(value):
@@ -32,18 +61,28 @@ def batch_for_vram(total_bytes, free_bytes):
 
 
 def choose_profile(*, device, name, total_bytes, free_bytes, bf16, cpu_count,
-                   budget=256):
+                   budget=256, tier="Development"):
     """Build the user-visible runtime profile; never changes the image budget."""
-    cuda = device == "cuda"
+    if tier not in ("Development", "Lydian", "Ionian", "Dorian"):
+        raise ValueError("当前档位不启用视觉模型")
+    cuda = device == "cuda" and tier != "Dorian"
     if cuda:
-        precision = "bf16" if bf16 else "fp16"
+        precision = "bf16" if bf16 and tier != "Ionian" else "fp16"
         batch = batch_for_vram(total_bytes, free_bytes)
+        if tier == "Ionian":
+            batch = min(8, batch)
+        elif tier == "Lydian" and _gib(total_bytes) >= 8 and _gib(free_bytes) >= 8:
+            batch = max(16, batch)
+        if tier != "Development" and _gib(free_bytes) < 1.5:
+            batch = 1
     else:
         precision = "fp32"
         batch = 1
     threads = max(2, min(6, int(math.ceil((cpu_count or 4) / 2))))
+    if tier != "Development":
+        threads = min(threads, 2 if not cuda else 4 if tier == "Ionian" else 6)
     return {
-        "mode": "auto",
+        "mode": "auto" if tier == "Development" else tier,
         "device": "cuda" if cuda else "cpu",
         "name": name,
         "precision": precision,

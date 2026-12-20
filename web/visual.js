@@ -3,6 +3,8 @@ const vl=(action,args={})=>call('visual',{action,...args});
 $('#visualSearch').onclick=()=>openVisual();
 
 async function openVisual(initial=''){
+ if(!state.edition?.visual){notify('当前档位未启用视觉搜图');return}
+ const downloads=state.edition.qwen_download===true;
  forgetResults();
  modal('视觉搜图',`
  <div class="vlInputs">
@@ -13,10 +15,10 @@ async function openVisual(initial=''){
  <div id="vlExample" hidden><span class="truncate"></span><button class="square" title="移除参考图">${icon('close')}</button></div>
  <div id="dates">${formatControl}<span>修改日期</span><input type="date" id="since" aria-label="开始日期">至<input type="date" id="until" aria-label="结束日期">
    <button id="vlReset">清除条件</button></div>
- <div id="vlSetup" class="vlSetup" hidden>
+ ${downloads?`<div id="vlSetup" class="vlSetup" hidden>
   <div id="vlSetupInfo">视觉搜图需要本地视觉模型（约 4.27 GB）。会先检测本机已有的 Miniconda/Anaconda 环境并优先复用；没有可用环境时再下载约 148 MB 的便携运行时。</div>
   <div class="vlSetupRow"><button id="vlInstall" class="primary">下载并配置</button><button id="vlVerify" class="secondary">重新验证</button><button id="vlCancelInstall" class="secondary" hidden>取消</button><span id="vlSetupProgress" role="status"></span></div>
- </div>
+ </div>`:`<p id="vlLocal" class="vlSetup">仅使用已有的本地视觉环境。CPU 单张处理，任务完成后释放模型。</p>`}
  <div class="vlSource">
   <div class="vlLine">${icon('folder')}<select id="vlRoot" aria-label="视觉库目录"></select>
    <button id="vlPick">选择文件夹</button><button id="vlBuild" class="secondary">建立索引</button>
@@ -26,7 +28,9 @@ async function openVisual(initial=''){
  <div id="vlSummary" role="status"></div>
  <div id="vlGrid"></div>
  <div id="vlPages" hidden><button id="vlPrev">上一页</button><span></span><button id="vlNext">下一页</button></div>
- <div class="vlFoot"><span class="truncate" id="vlModel"></span><button id="vlEnv" title="重新检测已有的 Miniconda/Anaconda 与视觉运行环境">环境配置…</button><button id="vlRelease">释放模型</button><button id="vlForget">移除索引</button></div>
+ <div class="vlFoot"><span class="truncate" id="vlModel"></span>${downloads?
+  '<button id="vlEnv" title="重新检测已有的 Miniconda/Anaconda 与视觉运行环境">环境配置…</button>':
+  '<button id="vlVerify">重新验证本机环境</button>'}<button id="vlRelease">释放模型</button><button id="vlForget">移除索引</button></div>
 `);
  sheet.classList.add('vl','semantic');
  const box=$('#vlGrid'),input=$('#vlText'),summary=$('#vlSummary'),roots=$('#vlRoot'),go=$('#vlGo');
@@ -46,9 +50,14 @@ async function openVisual(initial=''){
   const p=s.progress||{},stats=s.info||{},pending=s.searching||!!waiting,setup=s.setup||{},setting=!!setup.busy,verifying=!!s.verifying;
   if(setup.stage==='done'&&s.available)envPanel=false;
   const showSetup=setting||setup.stage==='error'||setup.stage==='cancelled'||envPanel||(!s.available&&!verifying);
-  $('#vlSetup').hidden=!showSetup;
-  $('#vlEnv').hidden=setting;
-  if(showSetup){
+  if(downloads){
+   $('#vlSetup').hidden=!showSetup;
+   $('#vlEnv').hidden=setting;
+  }else{
+   $('#vlVerify').disabled=verifying||s.busy||pending;
+   $('#vlLocal').textContent=s.reason+(s.available||verifying?'':' 请检查本地 Python 环境与已有的 Qwen 模型。')+(s.verify_error?' '+s.verify_error:'')
+  }
+  if(downloads&&showSetup){
    $('#vlSetupInfo').hidden=setting;
    $('#vlInstall').hidden=setting;
    $('#vlInstall').textContent=setup.stage==='error'?'重试':setup.stage==='cancelled'?'继续下载':
@@ -79,16 +88,17 @@ async function openVisual(initial=''){
   $('#vlBuild').textContent=stats.total?(stats.completed?'更新索引':'继续更新'):'建立索引';
   $('#vlRelease').disabled=!(s.loaded||s.loading)||s.busy||pending;
   $('#vlForget').disabled=!s.root||s.busy||pending||setting;
-  inputs(pending||setting);go.disabled=pending||setting||!s.available||!s.root||!(stats.total||p.encoded||p.reused);
+  inputs(pending||setting);go.disabled=pending||setting||!s.available||!s.root||!(stats.total||p.encoded||p.reused)||
+   (s.busy&&(s.tier==='Dorian'||s.device==='CPU'));
   $('#vlModel').textContent=s.busy?'正在更新':(s.stage==='loading'||s.loading)?'正在准备搜索…':
     s.loaded&&s.stage!=='index'?'模型已就绪':'';
   $('#vlModel').title=s.device||'';
   $('#vlRelease').hidden=!s.loading&&(!s.loaded||s.stage==='index');
-  let msg=s.verifying?'正在验证视觉运行环境…':!s.available?'需要先配置视觉模型与运行环境':!s.root?'选择图片文件夹':
+  let msg=s.verifying?'正在验证视觉运行环境…':!s.available?(downloads?'需要先配置视觉模型与运行环境':'本地视觉环境尚未就绪'):!s.root?'选择图片文件夹':
     s.busy?s.phase:(stats.total?`${diskCount(stats.total)} 个文件 · ${diskCount(stats.unique)} 张不同图片`:
     s.phase||'点击「建立索引」，首次处理需要一些时间');
   const prof=s.profile||{};
-  if(prof.batch)msg+=` · 自动档位 ${prof.device==='cuda'?'GPU':'CPU'} · batch ${prof.batch}`+(prof.precision?` · ${prof.precision}`:'');
+  if(prof.batch)msg+=` · ${prof.mode==='auto'?'自动':s.tier} ${prof.device==='cuda'?'GPU':'CPU'} · batch ${prof.batch}`+(prof.precision?` · ${prof.precision}`:'');
   if(prof.oom_fallback)msg+=' · 已自动降低 batch';
   if(s.busy&&p.scanned)msg+=` · 已检查 ${diskCount(p.scanned)} · 新增 ${p.encoded} · 复用 ${p.reused}`;
   if(s.busy&&p.encoded&&p.elapsed)msg+=` · ${(p.encoded/(p.elapsed/1000)).toFixed(1)} 张/秒`;
@@ -181,9 +191,12 @@ async function openVisual(initial=''){
  roots.onchange=()=>select(roots.value);
  $('#vlBuild').onclick=()=>{reset();request('build')};
  $('#vlStop').onclick=()=>request('pause');
- $('#vlInstall').onclick=()=>request('setup');
+ if(downloads){
+  $('#vlInstall').onclick=()=>request('setup');
+  $('#vlCancelInstall').onclick=()=>request('cancelSetup');
+  $('#vlEnv').onclick=()=>{envPanel=!envPanel;if(last)display(last)};
+ }
  $('#vlVerify').onclick=()=>request('verify');
- $('#vlCancelInstall').onclick=()=>request('cancelSetup');
  $('#vlForget').onclick=()=>{
   const btn=$('#vlForget');
   if(btn.dataset.target===last.root&&btn.dataset.target){
@@ -208,14 +221,13 @@ async function openVisual(initial=''){
  for(const el of [input,$('#since'),$('#until'),$('#aiFormat')])el.oninput=reset;
  let primed=0;
  function warmText(){
-  if(!active()||!last?.available||!last.info.total||last.busy||waiting||!input.value.trim())return;
+  if(!active()||!last?.preload||!last.available||!last.info.total||last.busy||waiting||!input.value.trim())return;
   if(Date.now()-primed<4000)return;
   primed=Date.now();
   vl('preload').catch(fail)
  }
  input.addEventListener('input',warmText);
  $('#vlRelease').onclick=()=>{primed=0;request('release')};
- $('#vlEnv').onclick=()=>{envPanel=!envPanel;if(last)display(last)};
  go.onclick=()=>{
   if(go.disabled)return;
   try{diskDates(input)}catch(e){fail(e);return}
@@ -232,13 +244,14 @@ async function openVisual(initial=''){
   else if(last?.busy)notify('视觉索引将在后台继续，退出软件后停止')
  },{once:true});
  input.focus();await vl('foreground');await poll();
- if(active()&&last?.available&&last.info.total&&!last.loaded&&!last.loading&&!last.error)await request('warm');
+ if(active()&&last?.preload&&last.available&&last.info.total&&!last.loaded&&!last.loading&&!last.error)await request('warm');
  if(initial.trim())warmText();
  return {select,reference}
 }
 
 async function checkVisual(root,assert,delay){
  const popup=await openVisual();
+ assert(!!$('#vlInstall')===(await vl('status')).qwen_download,'download control follows hardware limits');
  await popup.select(root);
  for(let i=0;i<1500;i++){
   if(!$('#vlBuild').disabled)break;
@@ -278,7 +291,10 @@ async function checkVisual(root,assert,delay){
  await waitFor(()=>$$('.vlTile img').length===1);
  assert($('.vlTile span').textContent==='curve.WEBP','reference plus description');
  const state=await vl('status');
- if(!state.device?.includes('NVIDIA')){
+ if(state.tier==='Dorian'){
+  assert(!state.preload&&!state.qwen_download&&state.stage==='index','CPU weights released after query')
+ }
+ if(!state.device?.includes('NVIDIA')||state.tier==='Ionian'||state.profile?.precision==='fp16'){
   sheet.close();await vl('release');
   return {first,filtered:'curve.WEBP',reference:'curve.jpg',mixed:'curve.WEBP',device:state.device,released:true}
  }

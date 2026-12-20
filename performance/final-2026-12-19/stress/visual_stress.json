@@ -8,7 +8,7 @@
   "ram_bytes": 33752997888,
   "physical": 24,
   "model": "Qwen3-VL-Embedding-2B",
-  "model_root": "C:\\Users\\lenovo\\Desktop\\TraceFS\\models\\Qwen3-VL-Embedding-2B",
+  "model_root": "<user-profile>\\Desktop\\TraceFS\\models\\Qwen3-VL-Embedding-2B",
   "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
   "dtype": "torch.bfloat16",
   "load_ms": 14921,

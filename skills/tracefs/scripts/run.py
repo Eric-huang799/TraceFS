@@ -76,15 +76,19 @@ def main(args):
             raise ValueError("请提供不超过 512 字符的查询或图库内参考图")
     scope_args = {name: cfg[name] for name in ("folder", "gallery", "repo") if cfg.get(name)}
     with closing(AgentScope(**scope_args, allow_snapshot=bool(cfg.get("snapshot")))) as scope:
+        connection.require_current(cfg)
         if args.action == "snapshot":
             return scope.snapshot(label=args.label)
         if args.action == "files":
-            return files(scope, args.query, limit=args.limit, offset=args.offset, refresh=args.refresh)
-        if args.action == "images":
-            return scope.images(args.query, args.reference, offset=args.offset)
-        if args.action == "archive":
-            return scope.archive(args.query, args.latest, offset=args.offset, limit=args.limit)
-        return scope.origins(args.query, offset=args.offset, limit=args.limit)
+            result = files(scope, args.query, limit=args.limit, offset=args.offset, refresh=args.refresh)
+        elif args.action == "images":
+            result = scope.images(args.query, args.reference, offset=args.offset)
+        elif args.action == "archive":
+            result = scope.archive(args.query, args.latest, offset=args.offset, limit=args.limit)
+        else:
+            result = scope.origins(args.query, offset=args.offset, limit=args.limit)
+        connection.require_current(cfg)
+        return result
 
 
 if __name__ == "__main__":

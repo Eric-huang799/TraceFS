@@ -1,9 +1,10 @@
-"""Stress the Rust metadata index on the whole fixed C: volume.
+"""Measure the Rust metadata index on --root or a private --smoke fixture.
 
 The benchmark uses a fresh temporary profile, so the first ready time is a cold
 scan.  A second DiskIndex instance on the same profile measures cache loading.
-Queries are warmed once and then repeated seven times.  The Rust child's RSS is
-sampled while it is running.
+The first observed cached status and first completed probe are measured
+separately from full rescan completion. Queries are warmed once and repeated
+seven times. The Rust child's RSS is sampled when psutil is installed.
 """
 import argparse
 from datetime import datetime, timezone
@@ -14,9 +15,11 @@ import tempfile
 import threading
 import time
 
-import psutil
+try:
+    import psutil
+except ImportError:  # Allow the smoke test to run in a core-only installation.
+    psutil = None
 
-from .snapshot_scale import environment
 from tracefs.disk import DiskIndex
 
 QUERIES = [
@@ -39,6 +42,8 @@ class ChildSampler:
         self.thread.start()
 
     def _run(self):
+        if psutil is None:
+            return
         while not self.stop.is_set():
             child = self.index.child
             if child is not None and child.poll() is None:
@@ -51,17 +56,29 @@ class ChildSampler:
     def finish(self):
         self.stop.set()
         self.thread.join(2)
-        return self.peak
+        return self.peak or None
 
 
 def wait_ready(index, timeout=900):
     started = time.perf_counter()
     last = None
+    cache_visible_ms = cache_first_query_ms = None
+    cache_query_before_ready = False
     while time.perf_counter() - started < timeout:
         last = index.status()
+        observed = round((time.perf_counter() - started) * 1000, 3)
+        if last["cached"] and cache_visible_ms is None:
+            cache_visible_ms = observed
+            # A tiny tree may finish before the first poll. Do not claim a
+            # query used the uncalibrated cache if the reply was already ready.
+            probe = index.query("ext:png", limit=1)
+            cache_first_query_ms = round((time.perf_counter() - started) * 1000, 3)
+            cache_query_before_ready = not bool(probe["ready"])
         if last["ready"]:
-            return last, round((time.perf_counter() - started) * 1000, 3)
-        time.sleep(0.15)
+            return dict(last, ready_ms=observed, cache_visible_ms=cache_visible_ms,
+                        cache_first_query_ms=cache_first_query_ms,
+                        cache_query_before_ready=cache_query_before_ready)
+        time.sleep(0.01 if observed < 1000 else 0.1)
     raise TimeoutError(f"disk index did not become ready: {last}")
 
 
@@ -82,40 +99,60 @@ def queries(index):
     return result
 
 
+def measure(profile, roots):
+    index = DiskIndex(profile, roots)
+    previous_bytes = index.cache.stat().st_size if index.cache.is_file() else 0
+    try:
+        sampler = ChildSampler(index)
+        try:
+            status = wait_ready(index)
+        finally:
+            peak = sampler.finish()
+        status.update(child_peak_rss=peak, cache_bytes_before=previous_bytes,
+                      cache_bytes=index.cache.stat().st_size if index.cache.is_file() else 0)
+        timings = queries(index)
+    finally:
+        index.close()
+    status["stderr"] = list(index.stderr)
+    return status, timings
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--root", default="C:\\")
-    parser.add_argument("--smoke", action="store_true")
+    scope = parser.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--root", type=Path, help="Explicit directory or volume to scan")
+    scope.add_argument("--smoke", action="store_true", help="Use only generated temporary files")
     args = parser.parse_args()
+    if args.root is not None and not args.root.is_dir():
+        parser.error("--root must be an existing directory")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    report = environment()
-    roots = [Path(args.root)]
-    with tempfile.TemporaryDirectory(prefix="tracefs-disk-stress-") as profile:
-        profile = Path(profile)
-        index = DiskIndex(profile, roots)
-        sampler = ChildSampler(index)
-        try:
-            status, cold_ms = wait_ready(index)
-            cold_peak = sampler.finish()
-            report["cold"] = dict(status, ready_ms=cold_ms, child_peak_rss=cold_peak,
-                                  cache_bytes=(index.cache.stat().st_size
-                                               if index.cache.exists() else 0))
-            report["queries"] = queries(index)
-        finally:
-            index.close()
-        cached = DiskIndex(profile, roots)
-        sampler = ChildSampler(cached)
-        try:
-            status, warm_ms = wait_ready(cached)
-            report["cached"] = dict(status, ready_ms=warm_ms,
-                                    child_peak_rss=sampler.finish())
-            report["cached_queries"] = queries(cached)
-        finally:
-            cached.close()
+    if psutil is None:
+        report = dict(started=datetime.now(timezone.utc).isoformat())
+    else:
+        from .snapshot_scale import environment
+        report = environment()
+    with tempfile.TemporaryDirectory(prefix="tracefs-disk-stress-") as tmp:
+        profile = Path(tmp) / "profile"
+        if args.smoke:
+            root = Path(tmp) / "fixture"
+            root.mkdir()
+            for group in range(8):
+                folder = root / f"group-{group}"
+                folder.mkdir()
+                for filename in ("loss.png", "report.png", "input.jpg", "notes.pdf"):
+                    (folder / filename).touch()
+        else:
+            root = args.root.resolve()
+        roots = [root]
+        report["cold"], report["queries"] = measure(profile, roots)
+        report["cached"], report["cached_queries"] = measure(profile, roots)
+        if args.smoke:
+            for phase in ("cold", "cached"):
+                report[phase]["roots"] = ["<smoke>"]
     report.update(complete=True, finished=datetime.now(timezone.utc).isoformat(),
-                  roots=[str(root) for root in roots])
+                  smoke=args.smoke, roots=report["cold"]["roots"])
     (out / "disk_index.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )

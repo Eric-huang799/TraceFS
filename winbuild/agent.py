@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+from winbuild.hardware_build import build as build_hardware
 from winbuild.version_resource import resource
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,7 @@ def build(target):
         def data(path, dest):
             cmd.extend(["--add-data", str(path)+os.pathsep+dest])
 
+        cmd.extend(["--add-binary", str(build_hardware(stage))+os.pathsep+"."])
         data(ROOT/"runtime/tracefs-disk.exe", "runtime")
         data(ROOT/"disk-rs/MIT.txt", "notices/ev")
         for f in ("visual_worker.py", "visual_qwen.py", "visual_model.json", "visual_demand.py",

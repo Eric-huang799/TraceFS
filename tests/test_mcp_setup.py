@@ -39,13 +39,17 @@ class McpSetupTests(unittest.TestCase):
         self.assertEqual(scopes["folder"], str(self.folder.resolve()))
         self.assertNotIn("gallery", scopes)
         self.assertIn(str(self.agent.resolve()), state["prompt"])
-        self.assertIn("--folder", state["prompt"])
+        self.assertIn(str(self.folder.resolve()), state["prompt"])
+        self.assertIn("--managed", state["prompt"])
         self.assertNotIn("--gallery", state["config"])
         self.assertNotIn("--repo", state["config"])
         config = json.loads(state["config"])
         entry = config["mcpServers"]["tracefs"]
         self.assertEqual(entry["command"], str(self.agent.resolve()))
-        self.assertEqual(entry["args"], ["--folder", str(self.folder.resolve())])
+        self.assertEqual(entry["args"], ["--managed", scopes["grant_id"]])
+        self.assertNotIn("--folder", entry["args"])
+        self.assertEqual(mcp_setup.managed_scopes(self.home, scopes["grant_id"])["folder"],
+                         str(self.folder.resolve()))
         self.assertTrue(Path(state["prompt_path"]).is_file())
         self.assertTrue(Path(state["config_path"]).is_file())
         self.assertIn("tracefs_find_files", state["prompt"])
@@ -64,12 +68,14 @@ class McpSetupTests(unittest.TestCase):
                                    repo=str(repo), snapshot=True)
             scopes = json.loads(Path(state["scopes_file"]).read_text(encoding="utf8"))
             self.assertTrue(scopes["snapshot"])
-            self.assertIn("--allow-snapshot", state["config"])
+            self.assertTrue(mcp_setup.managed_scopes(self.home, scopes["grant_id"])["allow_snapshot"])
+            self.assertNotIn("--allow-snapshot", state["config"])
             self.assertIn("tracefs_snapshot_create", state["prompt"])
             state = mcp_setup.save(self.home, enabled=True, folder=str(self.folder),
                                    repo=str(repo), snapshot=False)
             scopes = json.loads(Path(state["scopes_file"]).read_text(encoding="utf8"))
             self.assertNotIn("snapshot", scopes)
+            self.assertFalse(mcp_setup.managed_scopes(self.home, scopes["grant_id"])["allow_snapshot"])
             self.assertNotIn("--allow-snapshot", state["config"])
 
     def test_disable_removes_generated_files_but_keeps_shared_scopes(self):

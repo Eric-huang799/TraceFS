@@ -1,0 +1,111 @@
+{
+  "version": "1.2.0alpha2",
+  "channel": "local preview",
+  "base_commit": "4d93baa56a1fdccce94b79ac24cd7f28cc3da342",
+  "platform": "Windows x64",
+  "python": "3.12.7",
+  "sha256": {
+    "TraceFS.exe": "DB6C412BDF8E82C4EFD61268A7A05F00956AAA822A1A52DA4CFFEA9030A9C376",
+    "TraceFS-Agent.exe": "252C4C13D6CED4969DE3A2B9E7EB23CDA995BFE15C1E28786EF16503B6D16DA9",
+    "TraceFS-Snapshot.exe": "5953100909EB12697CC81A858C5D6D6BE39AB05D5B998D99AFC504E9391FA896",
+    "TraceFS-Snapshot-Worker.exe": "57983AB0B4CFFA7089DDAEF126896389A701BB421018DB8DF5C8A5756DF3A745"
+  },
+  "desktop": {
+    "ok": true,
+    "version": "1.2.0alpha2",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": true,
+    "visual": {
+      "first": "curve.jpg",
+      "filtered": "curve.WEBP",
+      "reference": "curve.jpg",
+      "mixed": "curve.WEBP",
+      "info": {
+        "completed": 1797736695,
+        "total": 4,
+        "unique": 4
+      },
+      "device": "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "load_ms": 13004,
+      "reference_stage": "index",
+      "text_ms": 4578,
+      "additional_vision_ms": 578,
+      "after_close": "text",
+      "active_mib": 3477.3,
+      "kept_mib": 2697.4,
+      "released": true
+    },
+    "mcp": true,
+    "history": true,
+    "compare": true,
+    "relations": true,
+    "health": true,
+    "documents": true,
+    "checkRun": true,
+    "protection": true,
+    "managedRevoke": true,
+    "unified": true,
+    "background": true,
+    "bundle": true,
+    "readers": {
+      "languages": [
+        "zh-CN",
+        "en"
+      ],
+      "parts": [
+        "图片 OCR",
+        "PDF 第 1 页 · OCR"
+      ]
+    },
+    "semantic": {
+      "model": "MiniCPM-V 2.6 + Qwen3-Embedding 0.6B",
+      "versions": 3,
+      "unique": 2,
+      "reused": 2,
+      "hits": 2,
+      "runs": 3
+    },
+    "wsl": {
+      "distro": "Ubuntu-24.04",
+      "state": "current",
+      "verified": 3
+    }
+  },
+  "tests": {
+    "python_passed": 330,
+    "skill_included": 11,
+    "rust_passed": 39
+  },
+  "mcp_agent": {
+    "read_only": true,
+    "allow_snapshot": true,
+    "visual_tested": true,
+    "managed_revoke_live_checks": 6,
+    "cli": [
+      "diff",
+      "history",
+      "lineage"
+    ]
+  },
+  "background": {
+    "parent_exited": true,
+    "interval_minutes": 1,
+    "cycles": 2,
+    "retained_manual": true,
+    "pruned_enrolled": 1,
+    "stopped": true
+  },
+  "notes": [
+    "Offline local model tests on the listed GPU. Windows language packs affect OCR availability.",
+    "Synthetic fixtures for application workflows. Real C: metadata benchmark results in disk-1.2.0alpha2.json."
+  ]
+}

@@ -38,6 +38,7 @@ def run(root, home, repo, check, data=None, ai=False, visual=False):
                 except BrokenPipeError:
                     pass
                 break
+        session.stopProtection()
         session.release()
         if session.visual_session:
             session.visual_session.close()
@@ -79,19 +80,53 @@ def verify_semantic(workspace):
     return dict(model=first["model"],versions=3,unique=2,reused=2,hits=2,runs=3)
 
 
+def verify_readers(workspace):
+    """Smoke-test the packaged PDFium helper and Windows OCR without external files."""
+    from PIL import Image, ImageDraw, ImageFont
+    from tracefs import catalog
+    from tracefs.document_search import search_documents
+    import os
+    directory=workspace/"reader-input"
+    directory.mkdir()
+    repo=workspace/"reader-test"
+    img=Image.new("RGB",(1400,400),"white")
+    font=ImageFont.truetype(str(Path(os.environ["WINDIR"])/"Fonts"/"msyh.ttc"),74)
+    draw=ImageDraw.Draw(img)
+    draw.text((40,25),"实验数据 文件搜索",font=font,fill="black")
+    draw.text((40,175),"TraceFS Archive Test 2026",font=font,fill="black")
+    img.save(directory/"image.png")
+    img.save(directory/"scan.pdf",resolution=144)
+    catalog.snapshot(repo,directory,"R")
+    parts=[]
+    for query in ("实验数据","archive test"):
+        result=search_documents(repo,"R",query,pdf=True,ocr=True)
+        parts=[r["part"] for r in result["rows"]]
+        if parts!=["图片 OCR","PDF 第 1 页 · OCR"]:
+            raise ValueError(f"离线 OCR 自检未通过，命中 {parts}，跳过 {result['skip_reasons']}")
+    return dict(languages=["zh-CN","en"],parts=parts)
+
+
 def main():
     parser=argparse.ArgumentParser()
     from tracefs.version import VERSION
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--repo")
+    parser.add_argument("--protection-worker", help=argparse.SUPPRESS)
     parser.add_argument("--self-test",action="store_true")
     parser.add_argument("--ai",action="store_true",help="仅在独立自检中用样例图验证本机模型")
     parser.add_argument("--wsl")
     parser.add_argument("--visual",action="store_true",help="使用临时图片进行视觉检索自检")
+    parser.add_argument("--readers",action="store_true",help="在临时样例中验证本机 PDF 和中英文识别")
     args=parser.parse_args()
+    if args.protection_worker:
+        from tracefs.background import worker
+        return worker(args.protection_worker)
     root=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]/"work"/"studio"/"host"))
     home=bundled.profile()
     if args.self_test:
+        from tracefs.edition import current
+        if not current()["visual"] and (args.visual or args.ai or args.readers):
+            parser.error("当前档位不允许视觉和 OCR 测试")
         home=home/"ui-check"
         home.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(dir=home) as temp:
@@ -101,6 +136,12 @@ def main():
             if status!=0 or not report.exists():
                 return 1
             details=json.loads(report.read_text(encoding="utf-8-sig"))
+            if args.readers:
+                try:
+                    details["readers"]=verify_readers(data)
+                except Exception as exc:
+                    details.update(ok=False,reader_error=str(exc))
+                report.write_text(json.dumps(details,indent=2),encoding="utf-8")
             if args.ai:
                 try:
                     details["semantic"]=verify_semantic(data)

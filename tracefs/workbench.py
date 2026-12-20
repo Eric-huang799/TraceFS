@@ -84,10 +84,19 @@ class Session:
         self.task=None
         self.task_cancel=None
         self.task_lock=threading.RLock()
+        self.protection=None
+
+    def edition(self):
+        from .edition import current
+        return current()
 
     def visual(self,action,**args):
+        from .edition import require_visual, require_download
         if action=="testRoot":
-            return str(self.assets) if self.visual_test else ""
+            return str(self.assets) if self.visual_test and self.edition()["visual"] else ""
+        if action=="setup":
+            require_download()
+        require_visual()
         if self.visual_session is None:
             from .visual import VisualSession
             self.visual_session=VisualSession(self.home)
@@ -141,6 +150,9 @@ class Session:
         self.home.mkdir(parents=True,exist_ok=True)
         store.reject_links(self.config)
         self.config.write_text(str(repo),encoding="utf-8")
+        if self.repo != repo:
+            self.stopProtection()
+            self.protection = None
         self.repo,self.ticket=repo,None
         return dict(version=VERSION,repo=str(repo),demo=repo==self.demo_dir/".tracefs",
                     default=str(bundled.default_library(self.home,repo)),
@@ -190,6 +202,143 @@ class Session:
         return dict(state=match["state"], archive=result["archive"], runs=result["runs"],
                     matches=len(result["matches"]),
                     preview=preview(self.repo,match) if result["archive"]=="verified" else None)
+
+    def fileHistory(self, label, path, offset=0):
+        from .history import file_history
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        with catalog.catalog(self.repo) as db:
+            return file_history(db, label, path, offset=offset, limit=30)
+
+    def versionDetail(self, label, path, sha256):
+        """Resolve a selected historical row again. Never accept an object path from the UI."""
+        if self.repo is None or not store.SHA.fullmatch(sha256):
+            raise ValueError("请重新选择文件版本")
+        with catalog.catalog(self.repo) as db:
+            db.execute("BEGIN")
+            snap = catalog.by_label(db, label)
+            rows = catalog.manifest(db, snap["id"], path)
+            if len(rows) != 1 or rows[0]["sha256"] != sha256:
+                raise ValueError("归档记录已变化，请重新打开")
+            item = dict(snap) | dict(rows[0])
+        if item["archived"] and item["size"] > MAX_BYTES:
+            return dict(item=item, archive="deferred", preview=None)
+        state = store.check(self.repo, sha256, item["archived"])
+        sample = preview(self.repo, item) if state == "verified" else None
+        return dict(item=item, archive=state, preview=sample)
+
+    def relations(self, sha256, direction, offset=0):
+        from .lineage import neighbors
+        if self.repo is None:
+            raise ValueError("请先打开归档库")
+        with catalog.catalog(self.repo) as db:
+            return neighbors(db, sha256, direction, limit=8, offset=offset)
+
+    def compareAsync(self, before, after, kind="", offset=0):
+        from .history import compare_snapshots
+        repo = self.repo
+        if repo is None:
+            raise ValueError("请先打开归档库")
+
+        def work(cancel, progress):
+            progress("compare", "正在比对快照中的路径和内容…")
+            with catalog.catalog(repo) as db:
+                db.set_progress_handler(lambda: int(cancel.is_set()), 5000)
+                try:
+                    return compare_snapshots(db, before, after, kind=kind, offset=offset, limit=50)
+                except sqlite3.OperationalError:
+                    if cancel.is_set():
+                        raise OperationCancelled() from None
+                    raise
+                finally:
+                    db.set_progress_handler(None, 0)
+
+        return self._start_task("compare", repo, work)
+
+    def healthAsync(self):
+        from .health import check_health
+        repo = self.repo
+        if repo is None:
+            raise ValueError("请先打开归档库")
+
+        def work(cancel, progress):
+            return check_health(repo, progress=progress, cancel=cancel)
+
+        return self._start_task("health", repo, work)
+
+    def checkRunAsync(self, label, run):
+        from .reproduction import check_run
+        repo = self.repo
+        if repo is None:
+            raise ValueError("请先打开归档库")
+
+        def work(cancel, progress):
+            return check_run(repo, label, run, progress=progress, cancel=cancel)
+
+        return self._start_task("checkRun", repo, work)
+
+    def documentsAsync(self, label, query, pdf=False, ocr=False):
+        from .document_search import search_documents
+        if ocr and not self.edition()["visual"]:
+            raise ValueError("此档位未启用图片文字识别")
+        repo = self.repo
+        if repo is None:
+            raise ValueError("请先打开归档库")
+
+        def work(cancel, progress):
+            return search_documents(repo, label, query, progress=progress, cancel=cancel, pdf=pdf, ocr=ocr)
+
+        return self._start_task("documents", repo, work)
+
+    def _reproduction_task(self, name, function, *args, **kwargs):
+        repo = self.repo
+        if name != "verifyBundle":
+            if repo is None:
+                raise ValueError("请先打开归档库")
+            args = (repo, *args)
+        return self._start_task(name, repo, lambda cancel, progress:
+                                function(*args, **kwargs, cancel=cancel, progress=progress))
+
+    def compareEnvironmentAsync(self, label, run, candidate, expected):
+        from .reproduction import compare_run_environment
+        return self._reproduction_task("compareEnvironment", compare_run_environment, label, run,
+                                       candidate=candidate, expected=expected)
+
+    def exportRunAsync(self, label, run, target, expected):
+        from .reproduction import export_run
+        return self._reproduction_task("exportRun", export_run, label, run, target, expected=expected)
+
+    def verifyBundleAsync(self, target, expected=None):
+        from .reproduction import verify_bundle
+        return self._reproduction_task("verifyBundle", verify_bundle, target, expected=expected)
+
+    def protect(self, action="status", source="", minutes=30, maxMiB=64, keep=0, background=False, worker=None):
+        from . import background as jobs
+        from .protection_timer import ProtectionTimer
+        if action == "start":
+            if self.repo is None or not Path(source).is_absolute():
+                raise ValueError("请打开归档库并选择本地绝对路径")
+            if self.protection and self.protection.status()["active"]:
+                raise ValueError("已有受保护目录，请先停止当前任务")
+            if background:
+                return jobs.start(self.home, self.repo, source, minutes, maxMiB, keep)
+            if jobs.status(self.home)["active"]:
+                raise ValueError("已有后台保护任务，请先停止")
+            self.protection = ProtectionTimer(self.repo, source, minutes, maxMiB, keep)
+            return self.protection.start()
+        if action not in ("status", "stop"):
+            raise ValueError("不支持该保护操作")
+        if action == "stop" and worker:
+            return jobs.stop(self.home, worker)
+        if not self.protection or not self.protection.status()["active"]:
+            managed=jobs.status(self.home)
+            if managed.get("active") or not self.protection or managed.get("error"):
+                return managed
+        return self.protection.stop() if action == "stop" else self.protection.status()
+
+    def stopProtection(self):
+        if self.protection:
+            self.protection.close()
 
     def plan(self, item, target, whole, label=None, progress=None, cancel=None):
         self.ticket=None
@@ -258,11 +407,16 @@ class Session:
         data["created"]=created
         return data
 
-    def snapshotInfo(self, label):
-        if self.repo is None:
+    def snapshotInfo(self, label, forDelete=False):
+        repo=self.repo
+        if repo is None:
             raise ValueError("请先打开归档库")
-        with catalog.catalog(self.repo) as db:
-            return catalog.snapshot_info(db, label)
+        with catalog.catalog(repo) as db:
+            db.execute("BEGIN")
+            info=catalog.snapshot_info(db, label)
+            if forDelete:
+                info["confirmation"]=catalog.deletion_confirmation(db, repo, info)
+            return info
 
     def renameSnapshot(self, label, name):
         if self.repo is None:
@@ -270,11 +424,11 @@ class Session:
         with catalog.catalog(self.repo) as db:
             return catalog.rename_snapshot(db, label, name, repo=self.repo)
 
-    def deleteSnapshot(self, label, dryRun=False, keepObjects=False, vacuum=False):
+    def deleteSnapshot(self, label, dryRun=False, keepObjects=False, vacuum=False, confirmation=None):
         if self.repo is None:
             raise ValueError("请先打开归档库")
         result=catalog.delete_snapshot(self.repo,label,dry_run=dryRun,
-                                      keep_objects=keepObjects,vacuum=vacuum)
+                                      keep_objects=keepObjects,vacuum=vacuum,confirmation=confirmation)
         return result
 
     def gc(self, dryRun=False):
@@ -333,23 +487,23 @@ class Session:
                     self.task["message"]="正在取消…"
             return self.taskStatus()
 
-    def createAsync(self, repo, source, label, distro="", only=False, bestEffort=False):
+    def createAsync(self, repo, source, label, distro="", only=False, bestEffort=False, maxMiB=64):
         self._check_create(repo,source,label,distro)
 
         def work(cancel, progress):
             return ui_model.snapshot(repo,source,label,distro,only,best_effort=bestEffort,
-                                     progress=progress,cancel=cancel)
+                                     progress=progress,cancel=cancel,max_mib=maxMiB)
 
         return self._start_task("create",repo,work)
 
-    def deleteSnapshotAsync(self, label, keepObjects=False, vacuum=False):
+    def deleteSnapshotAsync(self, label, keepObjects=False, vacuum=False, confirmation=None):
         if self.repo is None:
             raise ValueError("请先打开归档库")
         repo=self.repo
 
         def work(cancel, progress):
             return catalog.delete_snapshot(repo,label,keep_objects=keepObjects,vacuum=vacuum,
-                                           progress=progress,cancel=cancel)
+                                           progress=progress,cancel=cancel,confirmation=confirmation)
 
         return self._start_task("delete",repo,work)
 
@@ -380,6 +534,8 @@ class Session:
         if action=="release":
             self.release()
             return dict(status="released")
+        from .edition import require_visual
+        require_visual()
         if self.repo is None:
             raise ValueError("请先打开归档库")
         if action=="thumbnail":
@@ -408,6 +564,9 @@ class Session:
             return result
         except SemanticUnavailable as exc:
             return dict(status="semantic_unavailable",error=str(exc))
+        finally:
+            if self.edition()["tier"]=="Dorian":
+                self.release()
 
     def disk(self,action,**args):
         from .disk import DiskIndex
@@ -417,10 +576,16 @@ class Session:
             self.disks.close()
             return self.disks.status()
         if action=="analyze":
+            from .edition import require_visual
+            require_visual()
             from .semantic import NativeProvider
             if not self.provider:
                 self.provider=NativeProvider()
-            return self.disks.analyze(self.provider,**args)
+            try:
+                return self.disks.analyze(self.provider,**args)
+            finally:
+                if self.edition()["tier"]=="Dorian":
+                    self.release()
         if action not in ("status","query","preview","pictures","reveal"):
             raise ValueError("不支持该磁盘操作")
         return getattr(self.disks,action)(**args)
@@ -430,12 +595,19 @@ class Session:
         try:
             msg=json.loads(line)
             key=msg["id"]
-            if msg["op"] not in ("start","demo","open","find","inspect","plan","apply","create","ai","disk","visual",
+            if msg["op"] not in ("start","demo","open","find","inspect","plan","apply","create","ai","disk","visual","edition",
                                  "snapshotInfo","renameSnapshot","deleteSnapshot","gc",
+                                 "compareAsync","fileHistory","versionDetail","healthAsync","relations",
+                                 "checkRunAsync","documentsAsync","protect",
+                                 "compareEnvironmentAsync","exportRunAsync","verifyBundleAsync",
                                  "createAsync","deleteSnapshotAsync","gcAsync","gcPreviewAsync",
                                  "taskStatus","cancelTask","restorePlanAsync","restoreApplyAsync","mcp"):
                 raise ValueError("不支持该操作")
-            data=getattr(self,msg["op"])(**msg.get("args",{}))
+            args=msg.get("args",{})
+            if msg["op"] in ("deleteSnapshot", "deleteSnapshotAsync") and not args.get("confirmation"):
+                if msg["op"] != "deleteSnapshot" or args.get("dryRun") is not True:
+                    raise ValueError("请重新预览并确认要删除的快照")
+            data=getattr(self,msg["op"])(**args)
             return dict(id=key,data=data)
         except Exception as exc:
             return dict(id=key,error=str(exc) or "操作失败")

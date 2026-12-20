@@ -1,6 +1,7 @@
 """A snapshot becomes visible only when its entire manifest commits."""
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
+import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import sqlite3
@@ -145,7 +146,7 @@ def local_root(repo, directory, label, env):
 
 
 def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observation=None,
-             best_effort=False, progress=None, cancel=None):
+             best_effort=False, progress=None, cancel=None, *, _before_commit=None):
     root = local_root(repo, directory, label, env)
     repo_path = Path(repo).resolve()
     excluded = (repo_path,) if repo_path.is_relative_to(root) else ()
@@ -188,7 +189,8 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
     with maintenance(repo):
         store.clean_temporary(repo)
         try:
-            return publish(repo, str(root), label, env, rows(), observation, skipped=skipped)
+            return publish(repo, str(root), label, env, rows(), observation, skipped=skipped,
+                           _before_commit=_before_commit)
         except BaseException:
             # The catalog transaction rolled back.  Remove the objects this
             # cancelled/failed snapshot installed so it does not grow the
@@ -197,7 +199,8 @@ def snapshot(repo, directory, label, env="local", limit=64 * store.BLOCK, observ
             raise
 
 
-def publish(repo, root, label, env, rows, observation=None, host_path=None, skipped=None):
+def publish(repo, root, label, env, rows, observation=None, host_path=None, skipped=None,
+            *, _before_commit=None):
     """Consume the complete local or remote stream within one catalog transaction."""
     from .record import bind
     with catalog(repo, create=True) as db:
@@ -241,6 +244,8 @@ def publish(repo, root, label, env, rows, observation=None, host_path=None, skip
                       skipped_sample=sample)
         if observation is not None:
             result.update(bind(db, sid, label, observation))
+        if _before_commit is not None:
+            _before_commit(db, sid, result)
         return result
 
 
@@ -328,6 +333,9 @@ def _rename_snapshot(db, label, new_label):
     if db.execute("SELECT 1 FROM snapshots WHERE label=?", (new_label,)).fetchone():
         raise ValueError(f"快照名已存在 {new_label}")
     db.execute("UPDATE snapshots SET label=? WHERE id=?", (new_label, snap["id"]))
+    # Renaming an automatic snapshot pins it, even if its old name is reused.
+    if _has_table(db, "protection_versions"):
+        db.execute("DELETE FROM protection_versions WHERE snapshot=?", (snap["id"],))
     if _has_table(db, "observations"):
         db.execute("UPDATE observations SET label=? WHERE run_id IN (SELECT id FROM runs WHERE snapshot=?)",
                    (new_label, snap["id"]))
@@ -345,8 +353,24 @@ def _vacuum(path):
         connection.close()
 
 
+def deletion_confirmation(db, repo, info, *, cancel=None):
+    """Bind a desktop confirmation to this database, snapshot, and manifest.
+
+    SQLite can reuse rowids after deletion, and creation times have second
+    resolution. Compare the indexed content as well, without reading objects.
+    """
+    sid = by_label(db, info["label"])["id"]
+    identity = store.signature((repo / "catalog.sqlite3").stat())[:2]
+    check = hashlib.sha256(repr((library_id(db, repo), identity, sid, info)).encode())
+    for row in db.execute("SELECT path,sha256 FROM versions WHERE snapshot=? ORDER BY path", (sid,)):
+        if cancel is not None and cancel.is_set():
+            raise OperationCancelled()
+        check.update(row["path"].encode() + b"\0" + row["sha256"].encode())
+    return check.hexdigest()
+
+
 def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=False,
-                    progress=None, cancel=None):
+                    progress=None, cancel=None, confirmation=None, _retention=None):
     repo = Path(repo)
 
     def stopped():
@@ -355,12 +379,17 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
 
     stopped()
     with maintenance(repo):
-        store.clean_temporary(repo)
         exclusive = []
         with catalog(repo) as db:
+            db.execute("BEGIN IMMEDIATE")
             snap = by_label(db, label)
             sid = snap["id"]
+            if _retention is not None:
+                from .protection import require_expired
+                require_expired(db, repo, snap, **_retention)
             info = snapshot_info(db, label)
+            if confirmation is not None and confirmation != deletion_confirmation(db, repo, info, cancel=cancel):
+                raise ValueError("归档库或快照已变化，未删除。请重新确认要删除的快照。")
             exclusive = _exclusive_contents(db, sid)
             planned = sum(row["size"] for row in exclusive if row["archived"])
             if dry_run:
@@ -370,6 +399,7 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
                             objects=len([row for row in exclusive if row["archived"]]),
                             keep_objects=keep_objects, info=info)
             stopped()
+            store.clean_temporary(repo)
             if progress is not None:
                 progress("database", "正在删除快照记录…", 0, 0)
             if _has_table(db, "output_evidence"):
@@ -401,12 +431,11 @@ def delete_snapshot(repo, label, *, dry_run=False, keep_objects=False, vacuum=Fa
                 progress("objects", f"正在删除归档对象 {index}/{len(objects)}", index, len(objects))
             path = store.object_path(repo, row["sha256"])
             try:
-                if path.is_symlink() or path.is_junction():
-                    raise OSError("对象路径是链接，未删除")
+                store.reject_links(path)
                 if path.is_file():
                     path.unlink()
                     removed.append(row["sha256"])
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 failed.append(dict(sha256=row["sha256"], error=str(exc)))
         removed_set = set(removed)
         freed = sum(row["size"] for row in exclusive if row["sha256"] in removed_set)
@@ -511,12 +540,11 @@ def gc(repo, *, dry_run=False, progress=None, cancel=None):
             if progress is not None:
                 progress("objects", f"正在删除归档对象 {index}/{total}", index, total)
             try:
-                if path.is_symlink() or path.is_junction():
-                    raise OSError("对象路径是链接，未删除")
+                store.reject_links(path)
                 if path.is_file():
                     path.unlink()
                     removed.append(size)
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 failed.append(dict(sha256=digest, error=str(exc)))
         result = dict(dry_run=False, contents=len(orphans), objects=len(delete_files),
                       bytes=planned, missing=len(missing), missing_sample=missing[:10],

@@ -2,16 +2,31 @@
 
 在本机按画面找图片，按文件内容追溯生成它的脚本、数据和历史版本。
 
-[![当前权威版本](https://img.shields.io/badge/current-v1.1.5beta-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
-[![测试](https://img.shields.io/badge/tests-216%20passing-2ea043)](docs/verification.md)
-[![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
+[![已公开版本](https://img.shields.io/badge/release-v1.2.0beta1-2f81f7)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1)
+[![测试](https://img.shields.io/badge/tests-365%20passing-2ea043)](docs/verification.md)
+[![平台](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](docs/cli.md)
 [![Rust](https://img.shields.io/badge/Rust-disk%20index-000000?logo=rust&logoColor=white)](disk-rs/README.md)
 [![MCP](https://img.shields.io/badge/MCP-stdio-blueviolet)](docs/agent.md)
 [![本地模型](https://img.shields.io/badge/AI-local%20%C2%B7%20offline-2ea043)](docs/local-ai.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**当前权威版本：v1.1.5beta**（`v1.1.4` 保留为回退版本）。[下载 Windows x64 便携版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/download/v1.1.5beta/TraceFS-1.1.5beta-win-x64.zip) · [源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [接入第三方 Agent](docs/agent.md)
+**[下载 TraceFS 1.2.0 Beta 1 自动推荐安装器](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Auto-win-x64.exe)** · [全部安装包、源码与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1) · [上一版 v1.1.5beta](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta)
+
+## 选择下载
+
+[**Auto**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Auto-win-x64.exe) 先检查本机配置，支持桌面和纯 Agent 两种安装方式。也可直接选择以下八个安装器之一。安装非推荐档位需要确认。桌面版附带 Agent，纯内核版支持 MCP 和 CLI。
+
+| 电脑 | 桌面版 | 仅 Agent 内核 | 视觉策略 |
+| --- | --- | --- | --- |
+| 高性能独显，显存 8 GiB 起 | [**Lydian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Lydian-win-x64.exe) | [**Lydix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Lydix-win-x64.exe) | 支持预热、驻留和较大批次 |
+| 中低配独显，显存 4 至不足 8 GiB | [**Ionian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Ionian-win-x64.exe) | [**Ionix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Ionix-win-x64.exe) | 按需加载，缩小批次，空闲释放 |
+| 核显轻薄本或显存不足 4 GiB | [**Dorian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Dorian-win-x64.exe) | [**Dorix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Dorix-win-x64.exe) | 仅用本地已有模型，CPU 单张处理 |
+| 低内存或旧电脑 | [**Locrian**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Locrian-win-x64.exe) | [**Locrix**](https://github.com/Eric-huang799/TraceFS/releases/download/v1.2.0beta1/TraceFS-1.2.0beta1-Locrix-win-x64.exe) | 关闭视觉与模型下载，保留搜索、快照、追溯和 MCP |
+
+Lydian 与 Ionian 的实际运行策略允许按需下载 Qwen，Dorian 与 Locrian 及对应内核关闭下载窗口和接口。安装包均不含模型。实际资源不足时自动降低上限，详见[档位规则](docs/editions.md)。
+
+本版加入 Ctrl+K 统一搜索、PDF 和图片文字识别、快照对比、文件历史与血缘、后台自动保护和保留策略、实验材料导出与校验、环境比对、限时授权及撤销。建议先使用独立测试库。详见[使用说明](winbuild/package_docs/使用说明.md)、[命令行](docs/cli.md)、[受管 MCP](docs/agent.md)和[本机测试记录](performance/self-test-1.2.0beta1.json)。
 
 本地、单用户、离线的实验文件追溯工具：找得到、能恢复、Agent 默认只读。
 
@@ -57,7 +72,7 @@ flowchart TB
 
 ## 开始使用
 
-解压便携包，双击 `TraceFS.exe`。普通文件搜索、归档、反查和恢复可以直接使用。桌面版需要 Windows x64、WebView2 和 .NET Framework 4.8。程序未签名，可按发布页的 `SHA256.txt` 核对下载文件。
+安装到新目录，桌面版双击 `TraceFS.exe`。普通文件搜索、归档、反查和恢复可以直接使用。桌面版需要 Windows x64、WebView2 和 .NET Framework 4.8。程序未签名，可按发布页的 `SHA256.txt` 核对下载文件。
 
 | 手里的线索 | 从哪里开始 |
 | --- | --- |
@@ -85,7 +100,7 @@ flowchart TB
 
 ## 按画面找图
 
-1. 打开「视觉搜图」，按提示点击「下载并配置」。程序会先检查本机已有的 Miniconda/Anaconda 环境并优先复用；没有可用环境时下载约 148 MB 的便携运行时。模型约 4.27 GB，需单独下载。首次打开会在后台实际验证解释器，验证完成前「建立索引」保持禁用；验证结果按解释器文件状态和关键包文件缓存，失败时可点「重新验证」立即重探。也可按[本地推理说明](docs/local-ai.md)手动指定解释器和权重。
+1. 支持下载的档位打开「视觉搜图」，按提示点击「下载并配置」。程序会先检查本机已有的 Miniconda/Anaconda 环境并优先复用；没有可用环境时下载约 148 MB 的便携运行时。模型约 4.27 GB，需单独下载。首次打开会在后台实际验证解释器，验证完成前「建立索引」保持禁用；验证结果按解释器文件状态和关键包文件缓存，失败时可点「重新验证」立即重探。也可按[本地推理说明](docs/local-ai.md)手动指定解释器和权重。
 2. 在「视觉搜图」选择文件夹并建立索引。首次建库会读取目录及子目录中的图片。增删或修改图片后，点「更新索引」。建库会自动按显卡显存选择 batch 和图片预处理线程；显存不足时自动降低 batch 重试，状态区显示当前自动档位和实测速度。
 3. 输入「蓝色折线，中间有一次回升 ext:webp」。后缀按文件名严格筛选，没有匹配的 WebP 文件就返回空结果。仅需按后缀查找时，直接用主搜索框即可。
 4. 点开缩略图核对大图。点「返回结果」、右上角关闭按钮，或按 `Esc`、`Alt + ←` 回到原来的页码和滚动位置。筛选条件和结果列表会保留。
@@ -114,7 +129,7 @@ flowchart TB
 
 ## 作为 Agent 工具
 
-将便携包中的 `TraceFS-Agent.exe` 注册为本地 MCP 标准输入输出服务。按需指定文件夹、已建索引的图库和归档库。Agent 可以找文件、按画面搜图、查询归档、按 SHA-256 追溯输出。仅配置文件夹时只提供文件搜索。
+将安装目录中的 `TraceFS-Agent.exe` 注册为本地 MCP 标准输入输出服务。按需指定文件夹、已建索引的图库和归档库。Agent 可以找文件、按画面搜图、查询归档、按 SHA-256 追溯输出。仅配置文件夹时只提供文件搜索。
 
 `files` 为授权目录保存文件名索引，每页最多返回 50 条；首次搜索时索引若未就绪，最多等 8 秒后返回部分结果（`complete=false`）。`files` 的卡死判据与桌面一致：查询连续 60 秒没有进度才放弃，没有额外的 MCP 总时限。`images` 使用本机已有的图库向量；`archive` 和 `trace` 只读查询归档记录。
 
@@ -126,7 +141,7 @@ flowchart TB
 
 ## 隐私与边界
 
-文件内容、摘要、向量和索引都留在本机；下载推理运行环境和模型时需要一次联网，搜索、建库和 Agent 查询不上传文件。桌面程序当前未签名，可按发布页核对 SHA-256。索引不加密，归档库应放在受控目录。Agent 默认只读，只有显式授权 `--folder`、`--repo` 和 `--allow-snapshot` 才能建立快照；关闭桌面 MCP 总开关不会自动撤销 Skill 的共享授权，需要单独取消快照权限并保存。
+文件内容、摘要、向量和索引都留在本机；下载推理运行环境和模型时需要一次联网，搜索、建库和 Agent 查询不上传文件。桌面程序当前未签名，可按发布页核对 SHA-256。索引不加密，归档库应放在受控目录。Agent 默认只读。受管 MCP 和新版 Skill 可在「选项 → Agent 权限管理」撤销共享授权或快照许可。停用受管 MCP 后，Skill 仍可使用未过期的授权。手工指定路径的客户端须另行停用。
 
 ## 性能
 
@@ -146,7 +161,7 @@ flowchart TB
 
 ## 验证与认证
 
-这些是当前版本的可复现自检记录，不依赖发布页上的口头承诺；完整命令、环境与结果见[验证记录](docs/verification.md)，原始数据见[自检记录](performance/self-test-1.1.5beta.json)。
+下表保留公开版 v1.1.5beta 的历史验证数据。完整命令、环境与结果见[验证记录](docs/verification.md)，原始数据见[自检记录](performance/self-test-1.1.5beta.json)。
 
 | 验证项 | 当前结果 |
 | --- | --- |
@@ -161,7 +176,7 @@ flowchart TB
 | OpenSSF Scorecard | 每周安全评分工作流已运行并发布结果（`.github/workflows/scorecard.yml`） |
 | 许可证 | MIT（见 `LICENSE`） |
 
-[下载与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.1.5beta) · [验证记录](docs/verification.md) · [性能实测](docs/performance.md)
+[下载与校验值](https://github.com/Eric-huang799/TraceFS/releases/tag/v1.2.0beta1) · [验证记录](docs/verification.md) · [性能实测](docs/performance.md)
 
 ## 项目结构
 

@@ -10,7 +10,8 @@ by reading source code is not evidence that a run actually used the file.
 from collections import defaultdict, deque
 from pathlib import Path
 
-from . import store
+from . import record, store
+from .history import read_view
 
 
 def resolve(query):
@@ -69,6 +70,55 @@ def edges(db):
                          target_path=output["path"])
                 )
     return result
+
+
+def neighbors(db, sha256, direction="upstream", limit=12, offset=0):
+    """Page through one hop of successful runs without building the full graph.
+
+    The caller can follow source (upstream) or target (downstream) digests.
+    Paths are catalog entries only. Never resolve user input as a live file.
+    """
+    if not isinstance(sha256, str) or not store.SHA.fullmatch(sha256):
+        raise ValueError("请提供完整 SHA-256")
+    if direction not in ("upstream", "downstream"):
+        raise ValueError("方向必须是 upstream 或 downstream")
+    if (type(limit) is not int or not 1 <= limit <= 1000 or
+            type(offset) is not int or not 0 <= offset < 2 ** 63):
+        raise ValueError("分页范围无效")
+    digest = sha256.lower()
+    # Anchor the indexed lookup on the requested side. Otherwise SQLite can
+    # visit every file in the snapshot for each path sharing this digest.
+    # Unary + keeps the second run_files lookup on its run_id primary key
+    # while still checking that both roles belong to the same snapshot.
+    version, first, other, peer = (("dst", "o", "i", "src") if direction == "upstream"
+                                   else ("src", "i", "o", "dst"))
+    joins = f"""
+        FROM versions {version}
+        CROSS JOIN run_files {first}
+          ON {first}.snapshot={version}.snapshot AND {first}.path={version}.path
+        CROSS JOIN runs r ON r.id={first}.run_id AND r.snapshot={first}.snapshot
+        CROSS JOIN run_files {other} ON {other}.run_id=r.id AND +{other}.snapshot=r.snapshot
+        CROSS JOIN versions {peer}
+          ON {peer}.snapshot={other}.snapshot AND {peer}.path={other}.path
+        CROSS JOIN snapshots s ON s.id=r.snapshot
+        WHERE {version}.sha256=? AND r.status='success'
+          AND i.role IN ('script','input','config') AND o.role='output'
+    """
+    with read_view(db):
+        total = db.execute("SELECT count(*) " + joins, (digest,)).fetchone()[0]
+        evidence = ("CASE WHEN EXISTS(SELECT 1 FROM observations obs WHERE obs.run_id=r.id) "
+                    "THEN 'observed' ELSE 'manual' END" if record.has_log(db) else "'manual'")
+        select = f"""
+            SELECT src.sha256 AS source, dst.sha256 AS target, r.run, r.id AS run_id,
+                   r.environment, s.label, i.role AS source_role, i.path AS source_path,
+                   o.path AS target_path, {evidence} AS evidence
+        """
+        items = [dict(row) for row in db.execute(
+            select + joins + "ORDER BY r.id, i.rowid, o.rowid LIMIT ? OFFSET ?",
+            (digest, limit, offset))]
+    end = offset + len(items)
+    return dict(items=items, total=total, next_offset=end if end < total else None,
+                offset=offset, sha256=digest, direction=direction)
 
 
 def _nodes(db, digests):

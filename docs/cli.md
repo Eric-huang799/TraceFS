@@ -1,5 +1,39 @@
 # TraceFS 命令行
 
+## 1.2.0beta1 搜索与保护
+
+可按需读取 [PDF 与图片文字](pdf-ocr.md)，也可[迁移实验材料与对比环境](reproduce.md)。以下命令通过相同的本机用户配置启动、查询和停止单个独立保护进程。用现有库测试，源目录须与库互不包含。关闭终端后继续运行，注销或重启后停止。
+
+```powershell
+python -m tracefs --repo D:\Archive\.tracefs grep V2 "实验数据" --pdf --ocr
+python -m tracefs --repo D:\Archive\.tracefs background start D:\Sample --minutes 30
+python -m tracefs background status
+python -m tracefs background stop
+```
+
+`protect` 与 `background start` 省略 `--keep` 时不清理。明确加上 `--keep N` 会在完整新快照提交后永久清理同一来源超出 N 份的受管版本。未启用策略时创建的版本、手动快照、重命名过的版本、已关联运行的版本、空快照和包含超出单文件上限项目的快照不会进入策略。建议先在测试目录验证。
+
+## 归档工具
+
+在源码目录运行。将 `$repo` 指向已有的测试库，把快照名、文件相对路径和登记的运行编号改成实际值。
+
+```powershell
+$repo = 'D:\Archive\.tracefs'
+python -m tracefs --repo $repo diff V1 V2 --kind modified --offset 0 --limit 100
+python -m tracefs --repo $repo history V2 src/plot.py
+python -m tracefs --repo $repo grep V2 'learning_rate'
+python -m tracefs --repo $repo health --limit 100
+python -m tracefs --repo $repo check-run V2 L07
+```
+
+`health` 的 `--limit` 仅限制异常明细数量。`grep` 仅查一个快照中已归档且支持的正文。`check-run` 不执行实验。用 `python -m tracefs environment --out .\environment.json` 可新建当前 Python 环境清单，不能据此确定历史运行环境。
+
+以下命令会写入归档库。请使用独立于该库的本地小目录。省略 `--minutes` 只检查一次，定时模式按 Ctrl+C 停止。每轮重新读取文件并比对路径和内容，单文件超过归档上限时仅保存摘要。
+
+```powershell
+python -m tracefs --repo $repo protect 'D:\Sample' --max-mib 64 --minutes 30
+```
+
 使用 Python 3.12。下列命令从源码根目录运行。示例脚本只在手动运行时创建自己的工作目录。
 
 ## 命令行演示

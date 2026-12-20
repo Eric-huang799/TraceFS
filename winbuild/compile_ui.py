@@ -13,6 +13,9 @@ from PIL import Image,ImageDraw
 from winbuild.version_resource import resource
 
 ROOT=Path(__file__).resolve().parents[1]
+# Linux python3 imports plain source files, not the Windows PyInstaller module archive.
+WSL_SOURCES = ("__init__", "catalog", "collect", "experiment", "record", "restore",
+               "store", "worker", "maintenance", "ops")
 SDK="https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3537.50/microsoft.web.webview2.1.0.3537.50.nupkg"
 HASH="5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa"
 
@@ -33,7 +36,11 @@ def make_icon(target):
 
 
 def host(target, sdk):
+    from tracefs.pdf_ocr import build_worker
+    from winbuild.hardware_build import build as build_hardware
     target.mkdir(parents=True,exist_ok=True)
+    build_hardware(target)
+    build_worker(target)
     if not sdk:
         sdk=target.parent/"webview2.zip"
         if not sdk.exists():
@@ -72,7 +79,8 @@ def package(target, folder):
         from tracefs.store import sha256
         if not native.is_file() or sha256(native)!=RUNTIME_HASH:
             raise ValueError("Please run python -m winbuild.prepare_native before packaging")
-        cmd.extend(["--add-binary",str(native)+os.pathsep+"runtime",
+        cmd.extend(["--add-binary",str(folder/"TraceFS.Hardware.exe")+os.pathsep+".",
+                    "--add-binary",str(native)+os.pathsep+"runtime",
                     "--add-binary",str(Path(sys.base_prefix)/"python3.dll")+os.pathsep+".",
                     "--exclude-module","numpy","--exclude-module","PIL.AvifImagePlugin",
                     "--hidden-import","multiprocessing.popen_spawn_win32"])
@@ -86,11 +94,14 @@ def package(target, folder):
             data(folder/name,".")
         data(ROOT/"web","web")
         data(ROOT/"runtime"/"tracefs-disk.exe","runtime")
+        data(folder/"TraceFS.Ocr.exe","runtime")
+        data(folder/"pdfium.dll","runtime")
+        data(folder/"LicenseRef-PdfiumThirdParty.txt","notices/PDFium")
         for filename in ("visual_worker.py","visual_qwen.py","visual_model.json","visual_demand.py",
                          "visual_profile.py","vl_stage_text.py","vl_stage_vision.py"):
             data(ROOT/"tracefs"/filename,"tracefs")
         data(ROOT/"tracefs"/"visual_install.json","tracefs")
-        for name in ("__init__","catalog","collect","experiment","record","restore","store","worker"):
+        for name in WSL_SOURCES:
             data(ROOT/"tracefs"/(name+".py"),"tracefs")
         for lic in ("LICENSE_PYTHON.txt","LICENSE.txt"):
             if (Path(sys.prefix)/lic).is_file():

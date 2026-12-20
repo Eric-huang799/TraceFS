@@ -1,0 +1,264 @@
+{
+  "started": "2026-12-20T02:50:20.799251+00:00",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "logical": 24,
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.7",
+  "sqlite": "3.45.3",
+  "ram_bytes": 33752997888,
+  "physical": 24,
+  "cold": {
+    "count": 3779635,
+    "skipped": 9268,
+    "generation": 190,
+    "ready": 1,
+    "watching": 1,
+    "lost": 0,
+    "cached": 0,
+    "progress": 3779634,
+    "total": 0,
+    "ready_ms": 112146.709,
+    "cache_visible_ms": null,
+    "cache_first_query_ms": null,
+    "cache_query_before_ready": false,
+    "child_peak_rss": 448720896,
+    "cache_bytes_before": 0,
+    "cache_bytes": 217349916
+  },
+  "queries": [
+    {
+      "name": "ext:png",
+      "ms": [
+        9.62,
+        9.853,
+        9.92,
+        10.316,
+        9.528,
+        10.021,
+        9.846
+      ],
+      "median_ms": 9.853,
+      "p95_ms": 10.316,
+      "max_ms": 10.316
+    },
+    {
+      "name": "ext:jpg;png",
+      "ms": [
+        10.414,
+        10.229,
+        9.95,
+        10.252,
+        10.252,
+        10.235,
+        9.926
+      ],
+      "median_ms": 10.235,
+      "p95_ms": 10.414,
+      "max_ms": 10.414
+    },
+    {
+      "name": "name loss.png",
+      "ms": [
+        14.983,
+        15.395,
+        14.783,
+        14.913,
+        14.889,
+        15.145,
+        15.262
+      ],
+      "median_ms": 14.983,
+      "p95_ms": 15.395,
+      "max_ms": 15.395
+    },
+    {
+      "name": "name report ext:png",
+      "ms": [
+        19.358,
+        18.349,
+        19.06,
+        19.537,
+        19.539,
+        20.008,
+        21.043
+      ],
+      "median_ms": 19.537,
+      "p95_ms": 21.043,
+      "max_ms": 21.043
+    },
+    {
+      "name": "path workspace ext:py",
+      "ms": [
+        85.924,
+        83.988,
+        84.471,
+        86.579,
+        81.427,
+        84.627,
+        86.997
+      ],
+      "median_ms": 84.627,
+      "p95_ms": 86.997,
+      "max_ms": 86.997
+    },
+    {
+      "name": "large files",
+      "ms": [
+        34.536,
+        41.863,
+        21.909,
+        26.36,
+        13.674,
+        25.612,
+        14.849
+      ],
+      "median_ms": 25.612,
+      "p95_ms": 41.863,
+      "max_ms": 41.863
+    },
+    {
+      "name": "pdf by date",
+      "ms": [
+        36.321,
+        35.675,
+        36.484,
+        33.575,
+        35.517,
+        34.616,
+        35.919
+      ],
+      "median_ms": 35.675,
+      "p95_ms": 36.484,
+      "max_ms": 36.484
+    }
+  ],
+  "cached": {
+    "count": 3779636,
+    "skipped": 9268,
+    "generation": 42,
+    "ready": 1,
+    "watching": 1,
+    "lost": 0,
+    "cached": 1,
+    "progress": 3779635,
+    "total": 0,
+    "ready_ms": 38492.147,
+    "cache_visible_ms": 793.487,
+    "cache_first_query_ms": 803.536,
+    "cache_query_before_ready": true,
+    "child_peak_rss": 871989248,
+    "cache_bytes_before": 217349916,
+    "cache_bytes": 217349955
+  },
+  "cached_queries": [
+    {
+      "name": "ext:png",
+      "ms": [
+        9.338,
+        10.387,
+        9.829,
+        9.483,
+        9.289,
+        9.803,
+        9.824
+      ],
+      "median_ms": 9.803,
+      "p95_ms": 10.387,
+      "max_ms": 10.387
+    },
+    {
+      "name": "ext:jpg;png",
+      "ms": [
+        10.383,
+        9.674,
+        10.718,
+        9.779,
+        10.016,
+        9.655,
+        10.07
+      ],
+      "median_ms": 10.016,
+      "p95_ms": 10.718,
+      "max_ms": 10.718
+    },
+    {
+      "name": "name loss.png",
+      "ms": [
+        14.344,
+        14.615,
+        14.28,
+        14.833,
+        14.01,
+        14.172,
+        15.101
+      ],
+      "median_ms": 14.344,
+      "p95_ms": 15.101,
+      "max_ms": 15.101
+    },
+    {
+      "name": "name report ext:png",
+      "ms": [
+        18.274,
+        18.14,
+        17.923,
+        18.958,
+        18.215,
+        18.166,
+        19.069
+      ],
+      "median_ms": 18.215,
+      "p95_ms": 19.069,
+      "max_ms": 19.069
+    },
+    {
+      "name": "path workspace ext:py",
+      "ms": [
+        82.56,
+        90.343,
+        82.519,
+        86.378,
+        83.05,
+        81.891,
+        84.934
+      ],
+      "median_ms": 83.05,
+      "p95_ms": 90.343,
+      "max_ms": 90.343
+    },
+    {
+      "name": "large files",
+      "ms": [
+        27.294,
+        15.869,
+        18.118,
+        14.89,
+        29.372,
+        32.266,
+        40.152
+      ],
+      "median_ms": 27.294,
+      "p95_ms": 40.152,
+      "max_ms": 40.152
+    },
+    {
+      "name": "pdf by date",
+      "ms": [
+        36.323,
+        35.599,
+        35.536,
+        36.598,
+        35.196,
+        35.085,
+        34.9
+      ],
+      "median_ms": 35.536,
+      "p95_ms": 36.598,
+      "max_ms": 36.598
+    }
+  ],
+  "complete": true,
+  "finished": "2026-12-20T02:52:54.750840+00:00",
+  "smoke": false,
+  "scope": "Local system volume, aggregate metadata only"
+}

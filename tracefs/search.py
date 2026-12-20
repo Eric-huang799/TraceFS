@@ -18,7 +18,7 @@ def match_text(column, value, params):
     return f"{column} LIKE ? ESCAPE '~'"
 
 
-def predicate(token, params):
+def predicate(token, params, *, relative_only=False):
     field, colon, value = token.replace('"', "").partition(":")
     if not colon:
         field, value = "file", field
@@ -26,7 +26,8 @@ def predicate(token, params):
     if field == "file":
         return match_text("v.name_key", value, params)
     if field == "path":
-        return match_text("fold_path(s.root || '/' || v.path)", value.replace("\\", "/"), params)
+        column = "fold_path(v.path)" if relative_only else "fold_path(s.root || '/' || v.path)"
+        return match_text(column, value.replace("\\", "/"), params)
     if field == "ext":
         choices = value.casefold().split(";")
         params.extend(choices)
@@ -45,7 +46,7 @@ def predicate(token, params):
     raise ValueError(f"未知查询字段 {field}")
 
 
-def filters(expression):
+def filters(expression, *, relative_only=False):
     """Precedence from QL-060. Each adjacent group is a disjunction."""
     if expression.count('"') % 2:
         raise ValueError("查询中的双引号未闭合")
@@ -61,7 +62,7 @@ def filters(expression):
             raise ValueError("请在 ! 后紧跟条件")
         if not join_next:
             groups.append([])
-        clause = predicate(token.removeprefix("!"), params)
+        clause = predicate(token.removeprefix("!"), params, relative_only=relative_only)
         groups[-1].append(f"NOT ({clause})" if token.startswith("!") else clause)
         join_next = False
     if join_next:
@@ -69,10 +70,10 @@ def filters(expression):
     return ["(" + " OR ".join(g) + ")" for g in groups], params
 
 
-def search(db, expression="", latest=False, count=False, limit=50, offset=0):
+def search(db, expression="", latest=False, count=False, limit=50, offset=0, *, relative_only=False):
     if not 1 <= limit <= 1000 or offset < 0:
         raise ValueError("每页应为 1 到 1000 项，偏移量不能为负")
-    clauses, params = filters(expression)
+    clauses, params = filters(expression, relative_only=relative_only)
     if latest:
         clauses.append(LATEST)
     db.create_function("fold_path", 1, lambda s: s.replace("\\", "/").casefold(),

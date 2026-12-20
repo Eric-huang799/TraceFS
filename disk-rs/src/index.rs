@@ -176,8 +176,18 @@ fn watch(vi:usize,root:PathBuf,tx:mpsc::SyncSender<(usize,String)>,state:Arc<Sta
 
 // Snapshot contains only file names, parent ids, attributes, size and times. Recheck on each launch.
 fn save(path:&Path,db:&Disk)->io::Result<()> {
-    let tmp=path.with_extension(format!("{}.tmp",std::process::id()));
-    let mut f=BufWriter::with_capacity(1<<20,OpenOptions::new().write(true).create_new(true).open(&tmp)?);
+    // A killed child may leave a staging file behind and Windows can reuse PIDs.
+    let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default().as_nanos();
+    let tmp=path.with_extension(format!("{}.{}.tmp",std::process::id(),stamp));
+    let file=OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    // Only remove a file we created. Close it before renaming or cleaning up.
+    let result=write_cache(file,db).and_then(|_|fs::rename(&tmp,path));
+    if result.is_err(){let _=fs::remove_file(&tmp);}
+    result
+}
+fn write_cache(file:fs::File,db:&Disk)->io::Result<()> {
+    let mut f=BufWriter::with_capacity(1<<20,file);
     f.write_all(b"TFDI02")?;
     for vol in &db.store.volumes{
         f.write_all(&(vol.entries.len() as u32).to_le_bytes())?;
@@ -188,7 +198,7 @@ fn save(path:&Path,db:&Disk)->io::Result<()> {
             f.write_all(e.name.as_bytes())?;
         }
     }
-    f.flush()?;drop(f);fs::rename(tmp,path)
+    f.flush()
 }
 fn load(path:&Path,roots:&[PathBuf])->Option<Disk>{
     let mut file=BufReader::with_capacity(1<<20,fs::File::open(path).ok()?);
@@ -231,7 +241,13 @@ pub fn run(roots:Vec<PathBuf>,cache:Option<PathBuf>,live:Shared,state:Arc<State>
         let mut old=live.write().unwrap();std::mem::swap(&mut *old,&mut *source.write().unwrap());
     }
     drop(source);
-    if let Some(p)=cache {let _=save(&p,&live.read().unwrap());}
+    if let Some(p)=cache {
+        if let Err(err)=save(&p,&live.read().unwrap()){
+            // stderr may be surfaced to callers. Never include filesystem paths.
+            let _=writeln!(io::stderr(),"cache_save_failed kind={:?} os={}",
+                err.kind(),err.raw_os_error().unwrap_or(0));
+        }
+    }
     state.ready.store(true,Relaxed);
     while let Ok(first)=rx.recv(){
         let mut changes=HashSet::from([first]);

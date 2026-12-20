@@ -1,0 +1,68 @@
+/* Local archive inspection views in the existing WebView2 dialog. */
+#sheet.archiveView{width:min(890px,92vw);padding:23px 28px;overflow:auto}
+.archiveView header{justify-content:flex-start;gap:14px}
+.archiveView #dismiss{margin-left:auto}
+.avBody{font-size:13px;min-width:0}
+.avBody .avPath{font-size:15px;line-height:1.55;font-weight:600;overflow-wrap:anywhere;user-select:text;margin-bottom:4px}
+.avBody .avWarning{color:#84500b;background:#fff5df;padding:9px 13px;border-radius:8px;margin-top:9px}
+.avBody .avEmpty{padding:36px 0;text-align:center}
+.avActions,.avTabs,#avPages{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.avActions{padding:3px 0}
+.avActions button,.avTabs button,#avPages button,.avBack,#avChecks button{height:31px;padding:0 11px;font-size:13px}
+.avTabs{margin:16px 0 10px}
+.avTabs button{color:#4c586a;background:#f3f5f8}
+.avTabs button[aria-pressed=true]{background:var(--blue);color:#fff}
+.avList{overflow:auto;max-height:48vh;margin-top:14px}
+.avRow{display:flex;align-items:center;gap:14px;justify-content:flex-start;width:100%;text-align:left;padding:12px 10px;border-radius:0;white-space:normal;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.avRow:hover{background:#f6f9fe}
+.avTag{display:inline-block;border-radius:6px;background:#f0f2f5;color:#465163;padding:3px 9px;font-size:12px;line-height:1.5;white-space:nowrap}
+.av-added{background:#e3f6ed;color:#116441}
+.av-modified,.av-current{background:#e4f1ff;color:#1552a5}
+.av-removed{background:#ffebeb;color:#9e2f33}
+.av-moved{background:#f2ecff;color:#6d39a5}
+.avMain{flex:1;min-width:0;color:var(--ink);line-height:1.65}
+.avMain strong{display:inline-block;max-width:75%;vertical-align:middle}
+.avTime{border-left:2px solid #d2e5ff;margin-left:5px;width:calc(100% - 5px);padding-left:16px;position:relative}
+.avTime::before{content:"";position:absolute;width:8px;height:8px;border-radius:50%;left:-5px;background:var(--blue);box-shadow:0 0 0 3px white}
+.avBody small{display:block;color:#616d7e;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+#avPages{border-top:1px solid var(--line);padding-top:14px;justify-content:flex-end;gap:12px;color:#526072;font-variant-numeric:tabular-nums}
+#avPages span{margin-right:auto}
+.avPick,.avSides.pair{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center}
+.avPick label{min-width:0}
+.avPick select{display:block;width:100%;margin-top:6px;height:40px;padding:0 10px;font:inherit;border:1px solid #cbd4df;border-radius:9px;background:white}
+#avSwap{margin-top:30px;font-size:18px}
+.avSides.pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.avSides section{min-width:0;display:flex;flex-direction:column;gap:6px}
+.avPreview{display:grid;place-items:center;background:#f4f7fb;border-radius:12px;min-height:180px;flex:1;max-height:50vh;overflow:auto;padding:12px}
+.avPreview img{max-width:100%;max-height:44vh;object-fit:contain}
+.avPreview pre{align-self:start;justify-self:start;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.avLegend{margin:16px 0 6px}
+.avDiff{max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#f8f9fb;user-select:text}
+.avDiff div{display:grid;grid-template-columns:44px 44px 1fr;padding:3px 6px}
+.avDiff span{text-align:right;color:#637082;user-select:none;padding-right:10px;font-variant-numeric:tabular-nums}
+.avDiff code{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 Consolas,monospace}
+.avDiff .add{background:#dcf7e8;color:#164a37}
+.avDiff .del{background:#ffebeb;color:#862627}
+.avGraph{display:grid;grid-template-columns:1fr .94fr 1fr;gap:10px;align-items:center;margin-top:18px;max-height:60vh;overflow:auto}
+.avGraph button{display:block;white-space:normal;text-align:left;padding:12px;width:100%;border:1px solid #dae3ef;margin:6px 0;border-radius:11px;overflow-wrap:anywhere}
+.avGraph .avActions button{border:0;margin:0;padding:0;color:var(--blue);width:auto}
+.avGraph strong{display:block;font-size:14px;margin-bottom:3px}
+.avGraph section,.avPivot{min-width:0}
+.avBranch h3{font-size:13px;color:#53657b;margin-bottom:10px}
+.avPivot{display:flex;align-items:center;color:var(--blue);gap:6px}
+.avPivot button{background:#e9f3ff;border:1px solid #c5defd;color:#0955af}
+.avResult{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px}
+.avResult.ok{color:#167550}.avResult.bad{color:#ae442b}
+.avMetrics{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;background:#f4f7fb;border-radius:12px;padding:18px 22px;margin:15px 0;color:#546379}
+.avMetrics strong{display:block;color:#1f344e;font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.avIssue code{user-select:text;overflow-wrap:anywhere}
+#avChecks{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#avChecks button{color:#125aaa;background:#eff6ff}
+#avChecks button:hover{background:#deedff}
+.avLimit{width:85px;border:1px solid #d9dfe6;border-radius:6px;padding:4px 8px;background:#fafbfc}
+#avDocSnap{width:100%;height:38px;border-radius:8px;padding:0 10px;border:1px solid #dae3ef;font:inherit;background:white}
+#protectFlag{width:100%;color:#1061af;font-size:12px;line-height:24px;background:#deedff}
+#menu.snapMenu,#menu.libraryMenu{max-height:calc(100vh - 94px);overflow:auto}
+#checkRun{margin-top:12px}
+.avMatch .avMain strong{white-space:normal;max-width:100%}
+@media(max-width:700px){.avGraph,.avSides.pair{grid-template-columns:1fr}.avPivot .symbol{transform:rotate(90deg)}.avTime{align-items:flex-start;flex-direction:column}.avTag{padding:2px 5px}.avRow{gap:7px}.avMetrics{grid-template-columns:repeat(2,1fr)}}

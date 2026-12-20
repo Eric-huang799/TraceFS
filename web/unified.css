@@ -1,0 +1,31 @@
+#sheet.unifiedView{width:min(820px,92vw);padding:22px 26px 14px}
+.unifiedView header{margin-bottom:13px}
+.uInput,.uSwitch,.uRow,.readOptions,.avOption{display:flex;gap:12px;align-items:center}
+.uInput .search,.uInput button{height:41px}
+.uInput input{font-size:15px}
+.uInput button{min-width:82px}
+.uSwitch,.readOptions{flex-wrap:wrap;gap:8px 18px}
+.uSwitch{margin:14px 0}
+.uSwitch label,.readOptions label,.avOption{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.uSwitch label,.readOptions label{margin:0}
+.uSwitch label:has(:disabled){color:#727987}
+.uSwitch input,.readOptions input,.avOption input[type=checkbox]{height:15px;width:15px;accent-color:var(--blue)}
+#uExtra,.avBody .readOptions{border-radius:12px;padding:10px 13px;background:#f5f7fa;color:#42556a}
+.readOptions{margin-top:9px}
+.readOptions small{font-size:12px;color:#637085;line-height:1.55}
+.uRow{font-size:13px}
+#uSnap{flex:1;border:1px solid #dce3eb;font:inherit;background:#fff;padding:4px 7px;border-radius:6px;max-width:76%}
+#uSummary{margin:14px 0 6px;font-size:12px;color:var(--muted)}
+#uRows{max-height:48vh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#uRows h3{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#2461a5;letter-spacing:normal;margin:0;padding:9px 7px;border-top:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+#uRows h3 small{margin-left:auto;color:#677485;font-weight:500;font-size:12px}
+#uRows p{font-size:12px;color:#677485;padding:1px 8px 8px}
+#uRows .uHit{display:flex;width:100%;text-align:left;gap:12px;align-items:center;justify-content:flex-start;padding:7px 10px}
+#uRows .uHit span{display:flex;min-width:0;flex:1;flex-direction:column;gap:2px}
+#uRows .uHit b{font-weight:520;font-size:14px}
+#uRows .uHit small{font-size:12px;color:#687588}
+#uRows .uHit:hover{background:#edf5ff}
+#uRows .uHit img{width:50px;height:42px;border-radius:6px;object-fit:contain;background:#f0f3f8}
+#uRows .uHit>.symbol{color:#7491b0}
+#uRows .uHit>.symbol:last-child{width:14px}
+#avPruneWarning[hidden],#uExtra[hidden]{display:none}

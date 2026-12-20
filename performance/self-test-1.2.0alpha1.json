@@ -1,0 +1,56 @@
+{
+  "version": "1.2.0alpha1",
+  "channel": "local preview",
+  "base_commit": "4d93baa56a1fdccce94b79ac24cd7f28cc3da342",
+  "platform": "Windows x64",
+  "python": "3.12.7",
+  "sha256": {
+    "TraceFS.exe": "FB1D7D90198FC5C0F2CFC30BF6391E6AC6C086A33724BC1B50E5F6EE67270F19",
+    "TraceFS-Agent.exe": "AD7F8DEDBED196235C2DA0B8023B90FA96580056F92709B6DC495E581CCDCCC3",
+    "TraceFS-Snapshot.exe": "0E73F997ABA04985A380A764F0438C1A868AF43F8D7E3B5E86D6412CC274783A",
+    "TraceFS-Snapshot-Worker.exe": "2D5B32453247D93C11A4FA2757F90BDB3EC1DBED710F4028970219938BFDDDAE"
+  },
+  "desktop": {
+    "ok": true,
+    "version": "1.2.0alpha1",
+    "returnToResults": true,
+    "versions": 9,
+    "width": 1282,
+    "height": 846,
+    "restored": 3,
+    "matched": 2,
+    "disk": true,
+    "webp": true,
+    "formatMenu": true,
+    "emptyFormat": true,
+    "webpModel": false,
+    "visual": null,
+    "mcp": true,
+    "history": true,
+    "compare": true,
+    "relations": true,
+    "health": true,
+    "documents": true,
+    "checkRun": true,
+    "protection": true
+  },
+  "tests": {
+    "python_passed": 287,
+    "skill_included": 10,
+    "rust_passed": 39
+  },
+  "mcp_agent": {
+    "read_only": true,
+    "allow_snapshot": true,
+    "visual_tested": false,
+    "cli": [
+      "diff",
+      "history",
+      "lineage"
+    ]
+  },
+  "notes": [
+    "Local tests used synthetic data. No real full-disk load, WSL integration or visual model validation in this run.",
+    "Stale delete confirmations tested with label reassignment, copied library and reused snapshot ID."
+  ]
+}

@@ -181,7 +181,7 @@ class TraceWindow : Form {
                 case "pickDir":
                     value=Picker.Directory(Handle,(string)args["title"]); break;
                 case "pickFile":
-                    using (var dlg=new OpenFileDialog {Title="选择需要反查的文件", RestoreDirectory=true})
+                    using (var dlg=new OpenFileDialog {Title=args.ContainsKey("title") ? (string)args["title"] : "选择需要反查的文件", RestoreDirectory=true})
                         if(dlg.ShowDialog(this)==DialogResult.OK) value=dlg.FileName;
                     break;
                 case "dropFile":

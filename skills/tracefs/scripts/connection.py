@@ -1,4 +1,5 @@
 """Install only pinned Python sources. Keep per-install permissions outside the Skill."""
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -7,8 +8,8 @@ import sys
 import tempfile
 import zipfile
 
-CORE_SHA = "e235a1319942a2be03b01fea01c76321f8457c280407522f9d2e73b9091116eb"
-ZIP_SHA = "096cf1880ef3230eb2446291db2d220bcf5121ce0161dcf78818ff972e085f3c"
+CORE_SHA = "cab5b9e4bc307762e157fad8c34c61790f9e1dd3e3266691b9a4db2a4faaaf44"
+ZIP_SHA = "065c726779cbff5ef43e0e2746ec3cf25db98fc4f9c0a01956272aaed35d3a64"
 SKILL = Path(__file__).resolve().parents[1]
 IDENTITY = hashlib.sha256(os.path.normcase(str(SKILL)).encode()).hexdigest()[:24]
 HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "TraceFS"
@@ -43,11 +44,11 @@ def sources(root):
     if root.is_file():
         with root.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != ZIP_SHA:
-                raise ValueError("源码包校验失败，请使用官方 TraceFS-1.1.5beta-source.zip")
+                raise ValueError("源码包校验失败，请使用配套的 TraceFS-1.2.0beta1-source.zip")
             f.seek(0)
             with zipfile.ZipFile(f) as z:
                 return {n.split("/", 1)[1]: z.read(n) for n in z.namelist()
-                        if n.startswith("TraceFS-1.1.5beta/tracefs/") and n.endswith((".py", ".json"))}
+                        if n.startswith("TraceFS-1.2.0beta1/tracefs/") and n.endswith((".py", ".json"))}
     package = root / "tracefs"
     if package.is_symlink() or package.is_junction():
         raise ValueError("核心包不能是链接")
@@ -71,7 +72,7 @@ def prepare(source):
         if digest(files) == CORE_SHA:
             break
     else:
-        raise ValueError("未找到匹配的 TraceFS 1.1.5beta 核心，请用 setup --core 指定官方源码包或源码根目录")
+        raise ValueError("未找到匹配的 TraceFS 1.2.0beta1 核心，请用 setup --core 指定配套源码包或源码根目录")
     if CACHE.exists():
         return
     STATE.mkdir(parents=True, exist_ok=True)
@@ -101,9 +102,32 @@ def load_core():
 
 
 def settings():
+    for path in (CONFIG, *CONFIG.parents):
+        if path.is_symlink() or path.is_junction():
+            raise ValueError("授权配置路径经过链接，请检查 TraceFS 配置目录")
     if not CONFIG.is_file():
         raise ValueError("此 Skill 尚未连接。请先确认要使用的目录并运行 setup")
-    return json.loads(CONFIG.read_text(encoding="utf-8"))
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    keys = ("folder", "repo", "gallery")
+    if not isinstance(cfg, dict) or not any(cfg.get(key) for key in keys):
+        raise ValueError("此 Skill 的授权已撤销，请重新确认授权")
+    if any(not isinstance(cfg.get(key, ""), str) for key in keys):
+        raise ValueError("授权范围无效，请重新确认授权")
+    if type(cfg.get("snapshot", False)) is not bool:
+        raise ValueError("快照授权无效，请重新确认授权")
+    if "expires_at" in cfg:
+        try:
+            expired = datetime.fromisoformat(cfg["expires_at"]) <= datetime.now(timezone.utc)
+        except (ValueError, TypeError, OverflowError):
+            expired = True
+        if expired:
+            raise ValueError("此 Skill 的授权已过期或有效期无效，请重新确认授权")
+    return cfg
+
+
+def require_current(cfg):
+    if settings() != cfg:
+        raise ValueError("授权已变化，请重新查询")
 
 
 def configure(args):
@@ -130,11 +154,10 @@ def configure(args):
                 if (path / "Qwen3-VL-Embedding-2B/model.safetensors").is_file():
                     cfg["models"] = str(directory(path))
                     break
-    if CONFIG.exists():
+    if CONFIG.exists() and not args.replace:
         if settings() == cfg:
             return cfg
-        if not args.replace:
-            raise ValueError("已有授权。请先确认全部新范围，再显式使用 --replace 替换")
+        raise ValueError("已有授权。请先确认全部新范围，再显式使用 --replace 替换")
     clear_file_index()
     with tempfile.NamedTemporaryFile(dir=STATE, mode="w", encoding="utf-8", delete=False) as f:
         json.dump(cfg, f, ensure_ascii=False)

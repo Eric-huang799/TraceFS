@@ -1,10 +1,27 @@
-# TraceFS 1.1.5beta · Windows x64
+# TraceFS 1.2.0beta1 · Windows x64
 
 ## 直接使用
 
 双击 TraceFS.exe。Windows 端需要 Microsoft Edge WebView2 运行时及 .NET Framework 4.8。此版本已在本机 Windows 11 x64 验证。程序未签名，不要求管理员权限。若系统缺少 WebView2，可从 [Microsoft 官方下载页](https://developer.microsoft.com/microsoft-edge/webview2/) 安装 Evergreen Runtime。无需本地 HTTP 服务、Node.js 或额外的 Windows Python 运行时。
 
 前述免安装说明适用于普通检索及归档核心。可选「视觉搜图」可在程序内点击「下载并配置」：先检测本机已有的 Miniconda/Anaconda 环境，没有可用环境时再下载便携运行时与模型；也可按 [本地推理说明](../docs/local-ai.md)手动指定解释器和权重。使用 `--self-test --visual` 复验四张临时生成图片的建库、文字、后缀、参考图、组合检索和放大预览。可加 `--ai` 验证原有本地推理。
+
+## 九个 Windows x64 安装包
+
+先按下方步骤编译四个程序并核对实测记录。桌面和 Agent 构建会编译并嵌入同一份硬件探测程序。生成源码包和更新 Skill 校验值后，将源码包复制到单独的安装器输出目录。
+
+```powershell
+python -B -m winbuild.package_release --update-skill-pin
+New-Item -ItemType Directory -Force work/editions | Out-Null
+Copy-Item work/release/TraceFS-1.2.0beta1-source.zip work/editions/
+python -B -m winbuild.release_editions --out work/editions --source work/editions/TraceFS-1.2.0beta1-source.zip
+```
+
+最后一步校验四个程序的版本及自检摘要，试装八个档位，检查 Auto 与八个固定安装包内嵌的文件和错档提示，生成发布校验清单。对外发布 `work/editions` 中的九个 EXE、源码包与校验清单。旧的便携 ZIP 留作中间产物。详见[版本选择](../docs/editions.md)。
+
+## 构建与实测
+
+新增组件需要 Windows SDK、64 位 .NET Framework 编译器与 `pypdfium2==4.30.0`，见 [PDF/OCR 构建步骤](../docs/pdf-ocr.md)。编译桌面版时构建离线识别进程。WSL 端所需的 Python 文本模块由 `WSL_SOURCES` 统一列出。真实打包验证命令见[验证记录](../docs/verification.md)。
 
 ## 结构
 
@@ -62,7 +79,7 @@ python -B -m winbuild.package_release
 
 脚本会先断言 `work\studio` 中同时存在 `TraceFS.exe`、`TraceFS-Agent.exe`、`TraceFS-Snapshot.exe` 和 `TraceFS-Snapshot-Worker.exe`，并核对四者的 Windows `ProductVersion`、Agent 的 `--version` 输出和 `VERSION` 一致；随后读取 `performance/self-test-<版本>.json` 的 EXE 哈希，不一致时拒绝干净工作树出包。再生成 `TraceFS-<版本>-win-x64.zip`、`TraceFS-<版本>-source.zip` 和 `SHA256.txt`，并检查便携包中的四个 EXE 与文档齐全。`--allow-dirty` 会在两个 ZIP 中写入 `BUILD-INFO.txt`（提交号、脏树输出、EXE 哈希和自测记录状态），仅用于本地测试构建。源码包按 v1.1.0 以来的惯例不含 `skills/`；加 `--update-skill-pin` 可在生成源码包后自动把 Skill 的 `connection.py` 中 `CORE_SHA`、`ZIP_SHA`、版本前缀和安装文档链接更新到新版本（随后应提交这些变更）。发布文档模板在 `winbuild/package_docs`，便携包的推理/Agent 文档在打包时从 `docs/` 生成并改写链接。
 
-桌面自检额外核对：MCP 开关默认关闭；启用某一范围后生成的配置只含该范围且命令指向与桌面 EXE 同级的 `TraceFS-Agent.exe`；关闭后移除生成的提示词。Agent 的独立门禁仍是 `tests.mcp_live`。
+桌面自检覆盖默认关闭的受管 MCP、生成标识、权限管理界面及撤销。使用 `tests.managed_mcp_live` 核验运行中的客户端。`tests.mcp_live` 核验显式目录参数及视觉调用。
 
 ## 复查
 

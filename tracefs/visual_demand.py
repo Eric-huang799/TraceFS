@@ -14,7 +14,12 @@ class OnDemand:
     width=2048
     device="cuda"
     stage="index"
-    def __init__(self,root,emit):
+    def __init__(self,root,emit,tier="Development"):
+        if tier not in ("Development","Lydian","Ionian","Dorian"):
+            raise ValueError("当前档位不启用视觉模型")
+        self.tier=tier
+        if tier=="Dorian":
+            self.device="cpu"
         self.root=Path(root)
         self.emit=emit
         self.fast=self.full=None
@@ -22,6 +27,8 @@ class OnDemand:
 
     @property
     def batch(self):
+        if self.tier=="Dorian":
+            return 1
         return int(getattr(self.full,"batch",12)) if self.full is not None else 12
 
     @property
@@ -29,12 +36,27 @@ class OnDemand:
         return getattr(self.full,"profile",{}) if self.full is not None else {}
 
     def preload(self):
+        if self.tier not in ("Development","Lydian"):
+            return
+        if self.tier=="Lydian":
+            import torch
+            if not torch.cuda.is_available() or torch.cuda.mem_get_info()[0] < 6*1024**3:
+                return
         if self.stage=="index":
             self.encode(text="图片")
 
     def prepare_build(self):
         """Load the full encoder before a write job so the adaptive batch is known."""
-        self.standard()
+        if self.tier!="Dorian":
+            self.standard()
+
+    def release_after_use(self):
+        """Retire CPU workers. Dropping tensors alone leaves allocator pages resident."""
+        if self.tier=="Development" or self.device!="cpu" or self.full is None:
+            return False
+        self.full=None
+        self.stage="index"
+        return True
 
     def can_trim(self):
         """Whether dropping only the vision parameters is supported on this device."""
@@ -93,7 +115,7 @@ class OnDemand:
             self.progress("正在准备批量编码器")
             try:
                 self.full_stamp=StagedText.stamp_of(self.root/"model.safetensors")
-                self.full=Qwen(self.root,progress=self.progress)
+                self.full=Qwen(self.root,progress=self.progress,tier=self.tier)
             except Exception:
                 self.emit(stage="index",device="",phase="加载失败")
                 raise
@@ -121,12 +143,16 @@ class OnDemand:
                 self.last_visual=time.monotonic()
 
     def _encode(self,frames,text):
-        if self.full is not None or len(frames)>1 or "<|" in text:
+        if self.tier in ("Dorian","Ionian") or self.full is not None or len(frames)>1 or "<|" in text:
             return self.standard().encode(frames=frames,text=text)
         start=time.perf_counter()
         change=self.fast is None or (frames and self.stage=="text")
         try:
             if self.fast is None:
+                if self.tier=="Lydian":
+                    import torch
+                    if not torch.cuda.is_available() or torch.cuda.mem_get_info()[0]<5*1024**3:
+                        return self.standard().encode(frames=frames,text=text)
                 self.progress("正在初始化计算库并校验模型")
                 try:
                     self.fast=StagedText(self.root,verify,self.progress)
