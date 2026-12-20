@@ -208,7 +208,10 @@ class AgentEditionTests(unittest.TestCase):
         self.cli(*self.library, "init")
         exe = self.base / "TraceFS-Agent.exe"
         exe.write_bytes(b"test")
-        index = agent_cli.VisualSession(self.home, gallery=self.src).db_path()
+        # The standalone builder uses AgentScope's canonical path. Windows
+        # runners may expose TEMP via its 8.3 alias (e.g. RUNNER~1).
+        gallery = AgentScope(home=self.home, gallery=self.src).gallery
+        index = agent_cli.VisualSession(self.home, gallery=gallery).db_path()
         index.parent.mkdir(parents=True)
         index.touch()
         with patch.object(mcp_setup, "agent_exe", return_value=exe):
