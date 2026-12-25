@@ -22,7 +22,7 @@ Repository = "https://github.com/Eric-huang799/TraceFS"
 tracefs = "tracefs.cli:main"
 
 [project.optional-dependencies]
-agent = ["mcp==1.26.0", "pydantic>=2.11,<3"]
+agent = ["mcp==2.4.0", "pydantic>=2.11,<3"]
 visual = [
     "torch",
     "torchvision",
